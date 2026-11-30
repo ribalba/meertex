@@ -407,11 +407,21 @@ function longest(max, has) {
 // passage that is not there as a whole is found by its start and its end. Each
 // is the longest beginning (or ending) of the passage that is there, with
 // words at the edge left out while it is not, and the place nearest to its
-// SyncTeX line wins. `path` is the file's, which says how it reads.
+// SyncTeX line wins. The stretch from the start to the end has to span at
+// least half of the passage, and the start and the end found have to make up
+// half of it, so a word or two that happen to be in the lines are no find.
+// Not found around those lines, it is looked for in the whole file: SyncTeX
+// names the line of \maketitle for the title and the abstract, for instance.
+// `path` is the file's, which says how it reads.
 export function findPassage(doc, first, last, passage, path = "") {
-  const words = squash(passage).normalize("NFKC").trim().split(" ");
   const lo = Math.max(1, Math.min(first, last) - AROUND);
   const hi = Math.min(doc.lines, Math.max(first, last) + AROUND);
+  return passageIn(doc, lo, hi, first, last, passage, path)
+    ?? (lo > 1 || hi < doc.lines ? passageIn(doc, 1, doc.lines, first, last, passage, path) : null);
+}
+
+function passageIn(doc, lo, hi, first, last, passage, path) {
+  const words = squash(passage).normalize("NFKC").trim().split(" ");
   const start = doc.line(lo).from;
   const plain = readerText(doc.sliceString(start, doc.line(hi).to), path);
   for (const caseless of [false, true]) {
@@ -435,20 +445,23 @@ export function findPassage(doc, first, last, passage, path = "") {
     const at = nearest(whole, first);
     if (at >= 0) return span(at, at + whole.length - 1);
 
-    let from = -1;
-    for (let i = 0; i < parts.length && from < 0; i++) {
+    for (let i = 0; i < parts.length; i++) {
       const rest = parts.slice(i).join("");
       const n = longest(rest.length, (m) => hay.text.includes(rest.slice(0, m)));
-      if (n >= Math.min(ENOUGH, rest.length) && n > 1) from = nearest(rest.slice(0, n), first);
+      if (n < Math.min(ENOUGH, rest.length) || n < 2) continue;
+      const from = nearest(rest.slice(0, n), first);
+      // Where the start is in the passage, counted in `whole`.
+      const offset = whole.length - rest.length;
+      for (let j = parts.length; j > 0; j--) {
+        const head = parts.slice(0, j).join("");
+        if ((head.length - offset) * 2 < whole.length) break;
+        const m = longest(head.length, (k) => hay.text.indexOf(head.slice(head.length - k), from) >= 0);
+        if (m >= Math.min(ENOUGH, head.length) && m > 1 && (n + m) * 2 >= whole.length) {
+          const to = nearest(head.slice(head.length - m), last, from) + m - 1;
+          if (to >= from) return span(from, to);
+        }
+      }
     }
-    if (from < 0) continue;
-    let to = -1;
-    for (let j = parts.length; j > 0 && to < 0; j--) {
-      const head = parts.slice(0, j).join("");
-      const n = longest(head.length, (m) => hay.text.indexOf(head.slice(head.length - m), from) >= 0);
-      if (n >= Math.min(ENOUGH, head.length) && n > 1) to = nearest(head.slice(head.length - n), last, from) + n - 1;
-    }
-    if (to >= from) return span(from, to);
   }
   return null;
 }

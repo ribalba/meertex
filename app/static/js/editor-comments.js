@@ -6,8 +6,9 @@
 // threads are asked for again. A side panel, in the PDF's column, lists the
 // file's threads with the review page's cards, so authors reply, resolve,
 // apply suggestions, accept and reopen right next to the text. Selecting text
-// offers "Comment". Everybody sees a comment as soon as it is added, in a
-// review or on its own.
+// offers "Comment". The box has one button: the comment goes into your newest
+// open review, and is a single comment without one. Everybody sees a comment
+// as soon as it is added.
 //
 //   const comments = editorComments({ project, base, cm: () => cm, view: () => view,
 //     path: () => openPath, reveal(from, to), openFile(path, line), show(on), note(text) });
@@ -16,7 +17,7 @@
 //   comments.edited()                   the document changed
 //   comments.el, comments.button, comments.floatEl, comments.shown(on), comments.destroy()
 
-import { api, enc, projectUrl, request } from "./api.js";
+import { api, projectUrl } from "./api.js";
 import { h, clear, plural } from "./dom.js";
 import { icon } from "./icons.js";
 import { session } from "./session.js";
@@ -330,11 +331,10 @@ export function editorComments({ project, base, cm, view, path, reveal, openFile
     clear(composeHost);
     if (!compose) return;
     const c = compose;
-    const mine = myReview();
-    const single = { text: "Add single comment", onClick: (v) => create(c, v, null) };
-    const buttons = mine
-      ? [{ text: "Add to your review", primary: true, onClick: (v) => create(c, v, mine.id) }, single]
-      : [{ ...single, primary: true }, { text: "Start a review", onClick: (v) => startReview(c, v) }];
+    // Reviews have nothing to submit, so one button is enough. The comment
+    // goes into your newest open review, and is a single comment without one.
+    const into = myReview()?.id ?? null;
+    const buttons = [{ text: "Comment", primary: true, onClick: (v) => create(c, v, into) }];
     const form = commentForm({
       prefill: c.quote,
       buttons,
@@ -381,17 +381,6 @@ export function editorComments({ project, base, cm, view, path, reveal, openFile
     paint();
     select(t.id);
     return t;
-  }
-
-  async function startReview(c, values) {
-    const res = await request("POST", url("/reviews"), { body: { ref: "live" }, raw: true });
-    const review = await res.json();
-    reviews = [...reviews.filter((r) => r.id !== review.id), review];
-    env.reviews.set(review.id, review);
-    await create(c, values, review.id);
-    flash(h("span", {}, "Started ",
-      h("a", { href: `${base}/reviews/${enc(review.id)}`, text: "your review" }),
-      " on the text as it is now. Everybody on the paper sees your comments as soon as you add them."), "success");
   }
 
   // Edits while a comment is written move its span along.

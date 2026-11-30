@@ -9,6 +9,11 @@
 // review's commit to the live text, and its latexdiff PDF.
 //
 // Each view has its own URL, so Back and Forward move between them.
+//
+// The Files view has a slim view for small screens. One bar takes the place of
+// the app's header, the paper's tabs and the review's header, and the footer
+// goes. A button in the app's header turns it on and the same button in the
+// bar turns it off. The choice is remembered in the browser.
 
 import { api, enc, projectUrl } from "../api.js";
 import { h, clear } from "../dom.js";
@@ -28,6 +33,7 @@ import {
 import { compileWait, pdfBox, renderFiles } from "./review-files.js";
 
 const VIEWS = ["conversation", "files", "changes"];
+const SLIM_KEY = "meertex.review.slim";
 
 export async function render(ctx) {
   const id = decodeURIComponent(ctx.sub[1]);
@@ -57,6 +63,7 @@ export async function render(ctx) {
 
   const head = reviewHeader(ctx, review, { mine });
   const threadCount = counter(review.threads.length);
+  const slimCount = counter(review.threads.length);
   const tab = (key, text, iconName, href, extra = null) => h("a", {
     class: "rv-tab", href, "aria-current": key === view ? "page" : null,
   }, icon(iconName), h("span", { text }), extra);
@@ -72,6 +79,7 @@ export async function render(ctx) {
     own.forEach((t) => { counts[t.state] = (counts[t.state] || 0) + 1; });
     head.setCounts(counts);
     threadCount.textContent = String(own.length);
+    slimCount.textContent = String(own.length);
   };
 
   const rctx = { ...ctx, review, perms, rbase, mine, setCounts, main: body };
@@ -83,10 +91,75 @@ export async function render(ctx) {
     // The source and the PDF take the full width below the paper's header,
     // like the editor. The review's header keeps the page's width.
     ctx.main.className = "rv-files-page";
-    clear(ctx.main).append(h("div", { class: "rv-files-head" }, h("div", { class: "container" }, head.el, tabs)), body);
+    clear(ctx.main).append(slimView(ctx, review, rbase, slimCount),
+      h("div", { class: "rv-files-head" }, h("div", { class: "container" }, head.el, tabs)), body);
   } else {
     clear(ctx.main).append(head.el, tabs, body);
   }
+}
+
+// --- Slim view ----------------------------------------------------------------------
+
+function slimStored() {
+  try {
+    return localStorage.getItem(SLIM_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+// The bar of the slim view, and its button in the app's header. Both buttons
+// say whether the view is on, and the bar is only seen while it is.
+function slimView(ctx, review, rbase, count) {
+  const buttons = [];
+  const show = (on) => {
+    document.body.classList.toggle("rv-slim", on);
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(on)));
+  };
+  const flip = () => {
+    const on = !document.body.classList.contains("rv-slim");
+    show(on);
+    try {
+      localStorage.setItem(SLIM_KEY, on ? "on" : "off");
+    } catch {
+      // Not remembered, which is fine.
+    }
+  };
+  const button = (attrs, ...children) => {
+    const b = h("button", { type: "button", "aria-pressed": "false", ...attrs }, ...children);
+    b.addEventListener("click", flip);
+    buttons.push(b);
+    return b;
+  };
+  const inHeader = button({ class: "btn btn-sm rv-slim-toggle", title: "Slim view: one slim bar instead of the headers, and no footer" },
+    icon("fold"), h("span", { class: "hide-sm", text: "Slim view" }));
+  const inBar = button({ class: "btn-octicon rv-slim-toggle", "aria-label": "Slim view", title: "Show the full header and the footer again" },
+    icon("unfold"));
+
+  const tab = (text, iconName, href, current, extra = null) => h("a", {
+    class: "rv-slim-tab", href, "aria-current": current ? "page" : null, title: text,
+  }, icon(iconName, { size: 14 }), h("span", { text }), extra);
+  const bar = h("div", { class: "rv-slim-bar" },
+    h("a", { class: "rv-slim-brand", href: "/", "aria-label": "meertex home", title: "Your papers" },
+      h("img", { src: "/static/img/logo-192.png", alt: "", width: "20", height: "20" })),
+    h("nav", { class: "rv-slim-crumbs", "aria-label": "Breadcrumb" },
+      h("a", { class: "truncate", href: ctx.base, text: ctx.project.name }),
+      h("span", { class: "sep", text: "/", "aria-hidden": "true" }),
+      h("span", { class: "truncate", text: reviewTitle(review) })),
+    h("nav", { class: "rv-slim-tabs", "aria-label": "Review" },
+      tab("Conversation", "comment", rbase, false, count),
+      tab("Files", "file-text", `${rbase}/files`, true),
+      tab("Changes", "arrow-switch", `${rbase}/changes`, false)),
+    h("span", { class: "flex-1" }),
+    inBar);
+
+  document.getElementById("header-page-actions")?.append(inHeader);
+  show(slimStored());
+  onLeave(() => {
+    document.body.classList.remove("rv-slim");
+    inHeader.remove();
+  });
+  return bar;
 }
 
 // --- Header -----------------------------------------------------------------------

@@ -7,13 +7,16 @@
 // the live text are listed above, because their lines are another state's.
 //
 // Selecting text shows a "Comment" button, and a click on a line number (a
-// shift-click for a range) opens the comment box at once. The box can add a
-// single comment, start a review or add to your open one on this commit, and
-// suggest new text. Everybody sees a comment as soon as it is added. Next to
-// the source is the PDF of the commit. A double-click there
+// shift-click for a range) opens the comment box at once. The box has one
+// button: the comment goes into this review when it is yours, into your open
+// review of this commit when you have one, and is a single comment otherwise.
+// It can suggest new text. Everybody sees a comment as soon as it is added.
+// Next to the source is the PDF of the commit. A double-click there
 // asks SyncTeX for the source line and opens the comment box at it, and
 // picking a thread marks its lines in the PDF. Text selected in the PDF is
 // marked in the source, with a "Comment" button next to the selection.
+// Selecting and clicking in the PDF never scroll the PDF or the page. Only
+// the source scrolls to the passage.
 //
 // Like the editor, the source and the PDF fill the window below the review's
 // header and scroll on their own, and LaTeX has the editor's colours.
@@ -21,12 +24,12 @@
 import { api, enc, encPath, projectUrl } from "../api.js";
 import { h, clear, debounce, plural } from "../dom.js";
 import { icon } from "../icons.js";
-import { navigate, onLeave, setQuery } from "../router.js";
+import { onLeave, setQuery } from "../router.js";
 import { createPdfView } from "../pdfview.js";
 import { findPassage } from "../editor-spot.js";
 import { markdownMode } from "../mdmode.js";
 import { session } from "../session.js";
-import { blankslate, flash, flashBox, flashError, queueFlash, spinner } from "../ui.js";
+import { blankslate, flash, flashBox, flashError, spinner } from "../ui.js";
 import {
   FileTexts, commentForm, linesText, refreshOpenCounts, threadCard, toCodePoints, toUtf16,
 } from "../threads.js";
@@ -172,6 +175,24 @@ function splitLines(text) {
     off += l.length + 1;
   }
   return { lines, starts };
+}
+
+// A text as the doc findPassage reads, like CodeMirror's. Offsets are UTF-16
+// units, as in the source the view shows.
+function textDoc(text) {
+  const { lines, starts } = splitLines(text);
+  const line = (n) => ({ number: n, from: starts[n - 1], to: starts[n - 1] + lines[n - 1].length });
+  const lineAt = (pos) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= pos) lo = mid;
+      else hi = mid - 1;
+    }
+    return line(lo + 1);
+  };
+  return { lines: lines.length, line, lineAt, sliceString: (a, b) => text.slice(a, b) };
 }
 
 // --- The view ---------------------------------------------------------------------------
@@ -444,23 +465,20 @@ export async function renderFiles(ctx) {
     paintCode();
   }
 
-  // sel is {lines: true, line_start, line_end} or {s16, e16}.
-  function openCompose(sel) {
+  // sel is {lines: true, line_start, line_end} or {s16, e16}. A box opened
+  // from the PDF leaves the PDF where it is and only marks the lines there.
+  function openCompose(sel, { fromPdf = false } = {}) {
     const c = sel.lines
       ? { ...sel }
       : { ...sel, line_start: lineOf(sel.s16), line_end: lineOf(Math.max(sel.s16, sel.e16 - 1)) };
     const quote = c.lines
       ? state.lines.slice(c.line_start - 1, c.line_end).join("\n")
       : state.text.slice(c.s16, c.e16);
-    let buttons;
-    const single = { text: "Add single comment", onClick: (v) => create(c, v, null) };
-    if (ctx.mine) {
-      buttons = [{ text: "Add review comment", primary: true, onClick: (v) => create(c, v, review.id) }, single];
-    } else if (myOpen) {
-      buttons = [{ text: "Add to your review", primary: true, onClick: (v) => create(c, v, myOpen.id) }, single];
-    } else {
-      buttons = [{ text: "Start a review", primary: true, onClick: (v) => startAndCreate(c, v) }, single];
-    }
+    // Reviews have nothing to submit, so one button is enough. The comment
+    // goes into this review when it is yours, into your open review of this
+    // commit when you have one, and is a single comment otherwise.
+    const into = ctx.mine ? review.id : myOpen?.id ?? null;
+    const buttons = [{ text: "Comment", primary: true, onClick: (v) => create(c, v, into) }];
     const note = h("p", { class: "text-small color-muted mb-2", text: "Everybody on the paper sees your comment as soon as you add it." });
     const form = commentForm({ prefill: quote, buttons, onCancel: closeCompose, placeholder: "Leave a comment", label: "Comment", projectId: ctx.project.id });
     c.quote = quote;
@@ -474,9 +492,9 @@ export async function renderFiles(ctx) {
         form.el));
     state.compose = c;
     paintCode();
-    c.el.scrollIntoView({ block: "nearest" });
-    form.focus();
-    showInPdf(state.path, c.line_start);
+    reveal(c.el);
+    form.focus({ preventScroll: true });
+    showInPdf(state.path, c.line_start, { scroll: !fromPdf });
   }
 
   async function create(c, v, reviewId) {
@@ -498,15 +516,27 @@ export async function renderFiles(ctx) {
     paintCode();
     ctx.setCounts([...known.values()]);
     refreshOpenCounts(p.id);
-    if (!t.review_id) flash("Added your single comment. Everybody on the paper sees it now.", "success");
+    if (!t.review_id) flash("Added your comment. Everybody on the paper sees it now.", "success");
     return t;
   }
 
-  async function startAndCreate(c, v) {
-    const r = await api.post(projectUrl(ctx.ref, "/reviews"), { ref: commit });
-    await create(c, v, r.id);
-    queueFlash("Started your review with this comment. Everybody on the paper sees your comments as soon as you add them. There is nothing to submit.", "success");
-    navigate(`${ctx.base}/reviews/${enc(r.id)}/files?path=${enc(state.path)}`);
+  // Scrolls the source, and nothing else, so that el is in view. scrollIntoView
+  // would scroll the window too, and the PDF would jump with it. On a phone the
+  // two are stacked and the page scrolls, so there it is the page.
+  function reveal(el, { block = "nearest", behavior = "auto" } = {}) {
+    if (!el?.isConnected) return;
+    if (window.matchMedia(PHONE).matches) {
+      el.scrollIntoView({ block, behavior });
+      return;
+    }
+    const view = codeScroll.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const top = r.top - view.top + codeScroll.scrollTop;
+    let next = codeScroll.scrollTop;
+    if (block === "center") next = top - (codeScroll.clientHeight - r.height) / 2;
+    else if (r.top < view.top || r.height > codeScroll.clientHeight) next = top;
+    else if (r.bottom > view.top + codeScroll.clientHeight) next = top + r.height - codeScroll.clientHeight;
+    if (Math.abs(next - codeScroll.scrollTop) >= 1) codeScroll.scrollTo({ top: Math.max(0, next), behavior });
   }
 
   // --- Selecting text ---------------------------------------------------------------------
@@ -611,7 +641,7 @@ export async function renderFiles(ctx) {
       const card = cards.get(mark.dataset.thread);
       if (card) {
         card.expand?.();
-        card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        reveal(card, { behavior: "smooth" });
         selectThread(card.threadData(), card);
       }
     }
@@ -720,25 +750,39 @@ export async function renderFiles(ctx) {
       return;
     }
     if (mine !== pickToken || !ctx.alive()) return;
-    const at = a?.path ? a : b;
-    if (!at?.path) {
+    const ends = [a, b].filter((x) => x?.path);
+    if (!ends.length) {
       flash("SyncTeX knows no source line there. Select text of the paper's body.", "info");
       return;
     }
-    if (!textFiles.some((f) => f.path === at.path)) {
-      flash(`That text comes from ${at.path}, which is not a file of this state.`, "info");
+    const known = ends.filter((x) => textFiles.some((f) => f.path === x.path));
+    if (!known.length) {
+      flash(`That text comes from ${ends[0].path}, which is not a file of this state.`, "info");
       return;
     }
+    // SyncTeX can name another file for one end than for the other, at the
+    // edge of a column for instance. The passage is looked for in each file
+    // an end names, around the lines it names there, and the longest find
+    // wins. Found nowhere, the lines of the first end are marked.
+    let best = null;
+    for (const path of new Set(known.map((x) => x.path))) {
+      const lines = known.filter((x) => x.path === path).map((x) => x.line);
+      const text = (await commitTexts.get(path)) ?? "";
+      const found = findPassage(textDoc(text), lines[0], lines[lines.length - 1], sel.text, path);
+      if (found && (!best || found.to - found.from > best.found.to - best.found.from)) best = { path, found };
+    }
+    if (mine !== pickToken || !ctx.alive()) return;
+    const at = best || { path: known[0].path };
     if (at.path !== state.path) await loadFile(at.path);
     if (mine !== pickToken || !ctx.alive()) return;
-    const first = at.line;
-    const last = b?.path === at.path ? b.line : first;
-    const found = findPassage(sourceDoc(), first, last, sel.text, at.path);
-    state.pick = found
-      ? { s16: found.from, e16: found.to }
-      : { lines: true, line_start: Math.min(first, last), line_end: Math.max(first, last) };
+    const lines = known.filter((x) => x.path === at.path).map((x) => x.line);
+    state.pick = best
+      ? { s16: best.found.from, e16: best.found.to }
+      : { lines: true, line_start: Math.min(...lines), line_end: Math.max(...lines) };
     paintCode();
-    table.querySelector(".rv-pick, tr.is-picked")?.scrollIntoView({ block: "center" });
+    // The source scrolls to the passage. The PDF and the page stay where they
+    // are, and on a phone, where the source is below the PDF, nothing moves.
+    if (!window.matchMedia(PHONE).matches) reveal(table.querySelector(".rv-pick, tr.is-picked"), { block: "center" });
     placePdfFloat();
   }
 
@@ -750,17 +794,6 @@ export async function renderFiles(ctx) {
     pdfFloat.hidden = true;
     table.querySelectorAll(".rv-pick").forEach((el) => el.classList.remove("rv-pick"));
     table.querySelectorAll("tr.is-picked").forEach((el) => el.classList.remove("is-picked"));
-  }
-
-  // The source as the doc findPassage reads, like CodeMirror's.
-  function sourceDoc() {
-    const line = (n) => ({ number: n, from: state.starts[n - 1], to: state.starts[n - 1] + state.lines[n - 1].length });
-    return {
-      lines: state.lines.length,
-      line,
-      lineAt: (pos) => line(lineOf(pos)),
-      sliceString: (a, b) => state.text.slice(a, b),
-    };
   }
 
   // The button sits under the selection's last line while it is in view.
@@ -785,7 +818,7 @@ export async function renderFiles(ctx) {
     const pick = state.pick;
     clearPick();
     window.getSelection()?.removeAllRanges();
-    if (pick) openCompose(pick.lines ? { ...pick } : { s16: pick.s16, e16: pick.e16 });
+    if (pick) openCompose(pick.lines ? { ...pick } : { s16: pick.s16, e16: pick.e16 }, { fromPdf: true });
   });
 
   async function fromPdf({ page, x, y }) {
@@ -805,20 +838,20 @@ export async function renderFiles(ctx) {
     }
     if (at.path !== state.path) await loadFile(at.path);
     if (!ctx.alive()) return;
-    if (perms.comment) openCompose({ lines: true, line_start: at.line, line_end: at.line });
+    if (perms.comment) openCompose({ lines: true, line_start: at.line, line_end: at.line }, { fromPdf: true });
     else {
       const row = document.getElementById(`RL${at.line}`);
-      row?.scrollIntoView({ block: "center" });
+      reveal(row, { block: "center" });
       row?.classList.add("is-flash");
       setTimeout(() => row?.classList.remove("is-flash"), 2000);
     }
   }
 
-  function showInPdf(path, line) {
+  function showInPdf(path, line, { scroll = true } = {}) {
     if (!pdf.view || !pdf.compile) return;
     api.post(projectUrl(ctx.ref, `/compiles/${enc(pdf.compile.id)}/synctex/view`), { path, line, column: 0 })
       .then((res) => {
-        if (ctx.alive() && pdf.view && res?.boxes?.length) pdf.view.showBoxes(res.boxes);
+        if (ctx.alive() && pdf.view && res?.boxes?.length) pdf.view.showBoxes(res.boxes, { scroll });
       })
       .catch(() => {});
   }

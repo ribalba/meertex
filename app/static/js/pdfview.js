@@ -500,7 +500,14 @@ export function createPdfView(container, { onClick = null, onDoubleClick = null,
 
   // A click is where the button went down. One that ends farther away is a drag.
   let down = null;
-  scroller.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  scroller.addEventListener("pointerdown", (e) => {
+    down = { x: e.clientX, y: e.clientY };
+    // The view takes the focus for its keys. A browser scrolls an element it
+    // focuses on a click into view, and moves the page with it when the view
+    // is not all on the screen. Taking the focus first, without scrolling,
+    // keeps everything where it is.
+    if (document.activeElement !== scroller && !scroller.contains(document.activeElement)) scroller.focus({ preventScroll: true });
+  });
   scroller.addEventListener("click", (e) => {
     const el = e.target.closest?.(".pdfview-page");
     if (!el || !onClick || e.detail > 1) return;

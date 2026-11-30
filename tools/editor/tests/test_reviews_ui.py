@@ -402,10 +402,16 @@ def comment_on_a_selection_with_umlauts(env, browser):
     expect(compose).to_contain_text("Comment on line 4")
     expect(compose.locator(".rv-compose-quote")).to_have_text("Grüße aus Köln")
     expect(compose).to_contain_text("Everybody on the paper sees your comment as soon as you add it.")
-    expect(compose.get_by_role("button", name="Add single comment")).to_be_visible()
+    # Reviews have nothing to submit, so the box has one button to add. Cancel
+    # is on the left, Suggest a change and Comment together on the right.
+    expect(compose.get_by_role("button", name="Add single comment")).to_have_count(0)
+    expect(compose.get_by_role("button", name="Add review comment")).to_have_count(0)
+    actions = compose.locator(".rv-form-actions")
+    expect(actions.locator(":scope > button")).to_have_text(["Cancel"])
+    expect(actions.locator(".rv-form-submit > button")).to_have_text(["Suggest a change", "Comment"])
     compose.get_by_label("Comment").fill("Bitte prüfen: die Größe der Grüße passt nicht. 🎉")
     env.shot(page, "compose-1280")
-    compose.get_by_role("button", name="Add review comment").click()
+    compose.get_by_role("button", name="Comment", exact=True).click()
     expect(compose).to_have_count(0)
     with env.api("rita") as c:
         threads = c.get(env.url(f"/reviews/{env.review}")).json()["threads"]
@@ -450,13 +456,13 @@ def suggestion_and_line_comments(env, browser):
     expect(suggestion).to_have_value("naïve Forscherin")
     suggestion.fill("naive Forscherin")
     compose.get_by_label("Comment").fill("Simpler spelling, please.")
-    compose.get_by_role("button", name="Add review comment").click()
+    compose.get_by_role("button", name="Comment", exact=True).click()
     expect(compose).to_have_count(0)
     # A comment on a whole line, from its line number.
     page.locator("#RL6 td.rv-ln").click()
     expect(compose).to_contain_text("Comment on line 6")
     compose.get_by_label("Comment").fill("This paragraph is too long.")
-    compose.get_by_role("button", name="Add review comment").click()
+    compose.get_by_role("button", name="Comment", exact=True).click()
     expect(compose).to_have_count(0)
     # A range with a shift-click, then cancelled.
     page.locator("#RL8 td.rv-ln").click()
@@ -703,6 +709,53 @@ def files_fill_the_window(env, browser):
 
 
 @test
+def slim_view(env, browser):
+    ctx = env.context(browser, "rita", width=1024, height=600)
+    page = env.go(env.page(ctx, "rita"), f"/reviews/{env.review}/files")
+    expect(page.locator("#RL4")).to_be_visible()
+    header = page.locator(".app-header")
+    bar = page.locator(".rv-slim-bar")
+    split = page.locator(".rv-files-split")
+    expect(bar).to_be_hidden()
+    # The button in the app's header swaps the headers for one slim bar, and
+    # the footer goes.
+    toggle = header.get_by_role("button", name="Slim view")
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    toggle.click()
+    for gone in (".app-header", ".app-footer", ".repo-head", ".rv-files-head"):
+        expect(page.locator(gone)).to_be_hidden()
+    expect(bar).to_be_visible()
+    expect(bar).to_contain_text(env.paper["name"])
+    expect(bar).to_contain_text("Review by Rita Reviewer")
+    expect(bar.get_by_role("link", name="Files")).to_have_attribute("aria-current", "page")
+    page.wait_for_timeout(300)
+    assert bar.bounding_box()["height"] <= 44, bar.bounding_box()
+    box = split.bounding_box()
+    assert box["y"] <= 44 and abs(box["y"] + box["height"] - 600) <= 1, box
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
+    env.shot(page, "files-slim-1024")
+    # It is remembered, and only the Files view has it.
+    page.reload()
+    expect(bar).to_be_visible()
+    expect(header).to_be_hidden()
+    bar.get_by_role("link", name="Conversation").click()
+    expect(page.locator(".rv-thread").first).to_be_visible()
+    expect(header).to_be_visible()
+    expect(header.get_by_role("button", name="Slim view")).to_have_count(0)
+    page.go_back()
+    expect(bar).to_be_visible()
+    # The same button in the bar brings the headers back.
+    slim_off = bar.get_by_role("button", name="Slim view")
+    expect(slim_off).to_have_attribute("aria-pressed", "true")
+    slim_off.click()
+    expect(bar).to_be_hidden()
+    expect(header).to_be_visible()
+    expect(page.locator(".rv-files-head")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('meertex.review.slim')") == "off"
+    ctx.close()
+
+
+@test
 def phone_width(env, browser):
     ctx = env.context(browser, "bob", width=390, height=844)
     page = env.page(ctx, "bob")
@@ -737,10 +790,14 @@ def pdf_next_to_the_source(env, browser):
     expect(mark).to_be_visible(timeout=10000)
     box = mark.bounding_box()
     env.shot(page, "files-pdf-1280")
-    # A double-click in the PDF opens the comment box at that source line.
+    # A double-click in the PDF opens the comment box at that source line. It
+    # marks the line in the PDF and leaves the PDF where it is.
+    before = review_pdf_scroll(page)
     page.mouse.dblclick(box["x"] + 20, box["y"] + box["height"] / 2)
     compose = page.locator(".rv-compose")
     expect(compose.locator(".rv-compose-head")).to_have_text(re.compile(r"^Comment on line (5|6|7)$"), timeout=10000)
+    page.wait_for_timeout(1000)
+    assert review_pdf_scroll(page) == before, (review_pdf_scroll(page), before)
     compose.get_by_role("button", name="Cancel").click()
     # The toggle hides it and is remembered.
     page.locator(".rv-pdf-toggle").click()
@@ -797,6 +854,65 @@ def picked(page):
     return page.evaluate("[...document.querySelectorAll('.rv-code-table .rv-pick')].map((el) => el.textContent).join('')")
 
 
+def review_pdf_scroll(page):
+    """Where the page and the review's PDF are scrolled to, and where the PDF is
+    on the screen. Selecting and clicking in the PDF must not change them."""
+    return page.evaluate("""() => {
+        const pdf = document.querySelector('.rv-pdf-col .pdfview');
+        return { window: window.scrollY, pdf: pdf.scrollTop, top: Math.round(pdf.getBoundingClientRect().top) };
+    }""")
+
+
+@test
+def passage_found_where_it_is(env, browser):
+    """findPassage (editor-spot.js) on its own, with the cases SyncTeX gets
+    wrong: an end of a selection at a column's edge that names another file,
+    and the title and the abstract that it puts on the line of \\maketitle,
+    which can be far from them."""
+    ctx = env.context(browser, "rita")
+    page = env.go(env.page(ctx, "rita"), "/reviews")
+    expect(page.locator(".underline-nav").first).to_be_visible()
+    found = page.evaluate(r"""async () => {
+        const { findPassage } = await import('/static/js/editor-spot.js');
+        const doc = (text) => {
+            const lines = text.split('\n');
+            const starts = [];
+            let o = 0;
+            for (const l of lines) { starts.push(o); o += l.length + 1; }
+            const line = (n) => ({ number: n, from: starts[n - 1], to: starts[n - 1] + lines[n - 1].length });
+            const lineAt = (p) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= p) k++; return line(k + 1); };
+            return { lines: lines.length, line, lineAt, sliceString: (a, b) => text.slice(a, b) };
+        };
+        const main = ['\\documentclass{acmart}', '\\title{Measuring the Energy of LLM Inference}',
+            '\\begin{abstract}', 'Operators need per-request energy figures.', '\\end{abstract}',
+            '\\maketitle', '\\input{intro}', '', '\\section{Conclusion}', 'Per-request energy matters.',
+            'The load around a request matters as much as the request itself.', '\\end{document}'].join('\n');
+        const intro = ['Operators want to know how much energy that request used.',
+            'On a dedicated GPU the answer is the integral of the power over the runtime.',
+            'The sensor reports one number for the board~\\cite{varga2024}.', 'Existing tools split it.'].join('\n');
+        const at = (text, first, last, passage) => {
+            const f = findPassage(doc(text), first, last, passage, 'main.tex');
+            return f ? text.slice(f.from, f.to) : null;
+        };
+        const passage = 'equest used. On a dedicated GPU the answer is the integral of the';
+        return [
+            at(main, 11, 11, passage),
+            at(intro, 1, 2, passage),
+            at(main, 11, 11, 'Measuring the Energy of LLM Inference'),
+            at(main, 11, 11, 'Operators need per-request energy figures.'),
+            at(intro, 3, 4, 'The sensor reports one number for the board [9]. Existing'),
+        ];
+    }""")
+    assert found == [
+        None,
+        "equest used.\nOn a dedicated GPU the answer is the integral of the",
+        "Measuring the Energy of LLM Inference",
+        "Operators need per-request energy figures.",
+        "The sensor reports one number for the board~\\cite{varga2024}.\nExisting",
+    ], found
+    ctx.close()
+
+
 @test
 def pdf_selection_marks_the_source(env, browser):
     if not env.compiling:
@@ -804,18 +920,25 @@ def pdf_selection_marks_the_source(env, browser):
     ctx = env.context(browser, "rita")
     page = env.go(env.page(ctx, "rita"), f"/reviews/{env.review}/files")
     expect(page.locator(".rv-pdf-col .textLayer span").first).to_be_attached(timeout=120000)
+    # The page does not scroll, so nothing can move the PDF with it.
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight"), "the Files view scrolls"
+    before = review_pdf_scroll(page)
     # Across the PDF's line break, which the source does not have.
     drag_in_pdf(page, "method", "shorter")
     wait_until(lambda: picked(page) == "method in far too many words and should be a lot shorter", timeout=10, what="the passage marked")
     assert page.locator(".rv-pick").first.evaluate("el => el.closest('tr').id") == "RL6"
     float_btn = page.locator(".rv-pdf-float")
     expect(float_btn).to_be_visible()
+    assert review_pdf_scroll(page) == before, (review_pdf_scroll(page), before)
     env.shot(page, "files-pdf-selection-1280")
     float_btn.click()
     compose = page.locator(".rv-compose")
     expect(compose.locator(".rv-compose-head")).to_have_text("Comment on line 6")
     expect(compose.locator(".rv-compose-quote")).to_have_text("method in far too many words and should be a lot shorter")
     expect(page.locator(".rv-pick")).to_have_count(0)
+    # The box opened from the PDF marks the line there, and the PDF stays put.
+    expect(page.locator(".rv-pdf-col .pdfview-mark").first).to_be_attached()
+    assert review_pdf_scroll(page) == before, (review_pdf_scroll(page), before)
     compose.get_by_role("button", name="Cancel").click()
     # Zoomed in, the selectable text still lies on the drawn one.
     pdf_col = page.locator(".rv-pdf-col")
@@ -928,17 +1051,19 @@ def editor_highlights_and_panel(env, browser):
     compose = panel.locator(".editor-compose")
     expect(compose.locator(".rv-compose-head")).to_have_text("Comment on line 8")
     expect(compose.locator(".rv-compose-quote")).to_have_text("results are good")
-    # She has no review, so the box makes a single comment or starts one.
+    # She has no review, so the box's one button makes a single comment.
+    # Cancel is on the left, Suggest a change and Comment on the right.
     expect(compose).to_contain_text("Everybody on the paper sees your comment as soon as you add it.")
-    expect(compose.get_by_role("button", name="Start a review")).to_be_visible()
-    expect(compose.get_by_role("button", name="Add to your review")).to_have_count(0)
+    expect(compose.locator(".rv-form-actions > button")).to_have_text(["Cancel"])
+    expect(compose.locator(".rv-form-submit > button")).to_have_text(["Suggest a change", "Comment"])
     compose.get_by_label("Comment").fill("Which results? Grüße 🎉")
-    compose.get_by_role("button", name="Add single comment").click()
+    compose.get_by_role("button", name="Comment", exact=True).click()
     expect(compose).to_have_count(0)
     expect(flashes(page)).to_contain_text("Added your comment. Everybody on the paper sees it now.")
     with env.api("alice") as c:
         made = [t for t in c.get(env.url("/threads")).json() if t["quote"] == "results are good"]
     assert len(made) == 1 and made[0]["comments"][0]["body"] == "Which results? Grüße 🎉", made
+    assert made[0]["review_id"] is None, made
     env.threads["editor"] = made[0]["id"]
     wait_until(lambda: mark_text(page, made[0]["id"]) == "results are good", what="the new comment's highlight")
     expect(button.locator(".counter")).to_have_text("4")
@@ -969,10 +1094,9 @@ def editor_comments_for_reviewers_and_viewers(env, browser):
     page.locator(".editor-comment-float").click()
     compose = page.locator(".editor-compose")
     expect(compose).to_contain_text("Everybody on the paper sees your comment as soon as you add it.")
-    expect(compose.get_by_role("button", name="Add single comment")).to_be_visible()
-    expect(compose.get_by_role("button", name="Start a review")).to_have_count(0)
+    expect(compose.get_by_role("button", name="Add single comment")).to_have_count(0)
     compose.get_by_label("Comment").fill("A late note from Rita.")
-    compose.get_by_role("button", name="Add to your review").click()
+    compose.get_by_role("button", name="Comment", exact=True).click()
     expect(compose).to_have_count(0)
     expect(flashes(page)).to_contain_text("Added your comment. Everybody on the paper sees it now.")
     with env.api("rita") as c:
@@ -1189,9 +1313,14 @@ def pdf_click_finds_the_word(env, browser):
 
 
 @test
-def review_started_in_the_editor_is_seen_at_once(env, browser):
+def review_comment_from_the_editor_is_seen_at_once(env, browser):
     paper = paper_with(env, f"At once {env.run}", {"main.tex": PAPER}, members={"bob": "editor", "rita": "reviewer"})
-    # The reviewer has no review yet and starts one with her first comment.
+    # The reviewer has an empty open review on the live text. Her comment in
+    # the editor goes into it, with the box's one button.
+    with env.api("rita") as c:
+        r = c.post(f"/api/projects/{paper['id']}/reviews", json={"ref": "live"})
+        r.raise_for_status()
+        review = r.json()["id"]
     ctx = env.context(browser, "rita")
     page = env.page(ctx, "rita")
     page.goto(f"{env.base}/p/{paper['name']}/edit/main.tex")
@@ -1200,17 +1329,12 @@ def review_started_in_the_editor_is_seen_at_once(env, browser):
     page.locator(".editor-comment-float").click()
     compose = page.locator(".editor-compose")
     expect(compose).to_contain_text("Everybody on the paper sees your comment as soon as you add it.")
-    expect(compose.get_by_role("button", name="Add to your review")).to_have_count(0)
+    expect(compose.get_by_role("button", name="Start a review")).to_have_count(0)
     compose.get_by_label("Comment").fill("A remark everybody sees.")
-    compose.get_by_role("button", name="Start a review").click()
+    compose.get_by_role("button", name="Comment", exact=True).click()
     expect(compose).to_have_count(0)
-    started = flashes(page).locator(".flash-success")
-    expect(started).to_contain_text("Started your review on the text as it is now. "
-                                    "Everybody on the paper sees your comments as soon as you add them.")
-    link = started.get_by_role("link", name="your review")
-    expect(link).to_have_attribute("href", re.compile(r"/reviews/[0-9a-f-]{36}$"))
-    review = link.get_attribute("href").rsplit("/", 1)[1]
-    env.shot(page, "editor-review-started-1280")
+    expect(flashes(page)).to_contain_text("Added your comment. Everybody on the paper sees it now.")
+    env.shot(page, "editor-review-comment-added-1280")
     ctx.close()
     with env.api("rita") as c:
         reviews = c.get(f"/api/projects/{paper['id']}/reviews").json()
@@ -1444,7 +1568,7 @@ def markdown_paper(env, browser):
     compose = page.locator(".rv-compose")
     expect(compose).to_contain_text("Comment on lines 9")
     compose.get_by_label("Comment").fill("Shorter, please.")
-    compose.get_by_role("button", name="Add review comment").click()
+    compose.get_by_role("button", name="Comment", exact=True).click()
     expect(compose).to_have_count(0)
     with env.api("rita") as c:
         threads = c.get(f"{base}/reviews/{review}").json()["threads"]

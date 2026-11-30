@@ -200,7 +200,8 @@ What the tests cover:
   to a plain "Start a review", which gives her the same review on the same
   state. She comments on a selection with umlauts and an emoji, suggests a
   change, and comments on a line and a range of lines from their numbers.
-  Every comment box says that everybody sees it. The editor sees each comment
+  Every comment box says that everybody sees it and has one "Comment" button,
+  Cancel on the left. The editor sees each comment
   at once, on the Reviews tab and on the review, with no submit step.
 - An editor replies, applies the suggestion and resolves another thread with
   a note. The reviewer sees how the text changed as a word diff, accepts one
@@ -210,19 +211,21 @@ What the tests cover:
 - Back and Forward between Conversation, Files and Changes, and every page at
   390 pixels without a horizontal scroll.
 - The Files view fills the window below the review's header, its source
-  scrolls on its own, and LaTeX has the editor's colours.
+  scrolls on its own, and LaTeX has the editor's colours. Its slim view swaps
+  the headers for one bar, hides the footer and is remembered.
 - With a compile service: the PDF next to the review's source, a thread marks
   its lines in it, a double-click opens the comment box at the line, and the
   latexdiff PDF of the changes. Text selected in the PDF with the mouse is
   marked in the source, across the PDF's line break and with the umlauts that
   TeX's fonts draw as accents, and its "Comment" button opens the comment box
-  on it. Zoomed in, the selectable text still lies on the drawn one.
+  on it. Selecting, double-clicking and that button leave the page and the
+  PDF where they are. Zoomed in, the selectable text still lies on the drawn one.
 - In the editor: highlights of the open threads that stay on their words while
   typing, the comments panel in the PDF's column, a comment on a selection
   after an emoji (UTF-16 and code points differ), resolving there, a
-  reviewer's comment added to her open review, a review started there with
-  its first comment, both seen by the editor at once on the text, in the
-  panel and on the Reviews tab, and a viewer who reads only.
+  single comment from the box's one button without a review, a reviewer's
+  comment added to her open review, seen by the editor at once on the text,
+  in the panel and on the Reviews tab, and a viewer who reads only.
 - With a compile service: errors and warnings on their lines (gutter icon, red
   or amber line, the message on hover), right after an edit and after another
   file was open, gone after the fix and a new compile, and shown to viewers.

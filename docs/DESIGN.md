@@ -1528,11 +1528,23 @@ commands are in `cli/meertex/cmd_reviews.py`.
   that commit next to it. Like the editor, the two fill the window below the
   review's header, each scrolling on its own, with a divider between them.
   Selecting text, or double-clicking the PDF (SyncTeX finds the line), opens a
-  comment box with an optional suggestion. Text selected in the PDF is marked
+  comment box with an optional suggestion. Its one "Comment" button adds to
+  this review when it is yours, to your open review of the same commit when
+  you have one, and makes a single comment otherwise. Cancel sits on the
+  left, "Suggest a change" and "Comment" together on the right. Text selected
+  in the PDF is marked
   in the source, next to a "Comment" button for it: SyncTeX names the lines of
   the selection's start and end, and the passage is looked for there as a
   reader sees it, by its start and its end where math or a citation reads
-  differently. *Changes since this review*: the word diff
+  differently. When the two ends name different files, which SyncTeX does at
+  the edge of a column, the passage is looked for in both and the longest
+  find wins. Selecting, clicking and double-clicking in the PDF scroll only
+  the source. The PDF and the page stay where they are, and the view has no
+  footer, so the page itself never scrolls. A "Slim view" button in the app's
+  header swaps the app's header, the paper's tabs and the review's header for
+  one slim bar (the paper, the review, its three views and the same button to
+  turn it off) and hides the footer, for small screens. The browser remembers
+  the choice. *Changes since this review*: the word diff
   to `live` and the latexdiff PDF. Your own open review says on its
   Conversation that everybody sees each comment at once and that there is
   nothing to submit, and its header has "Discard" while it has no comments.
@@ -1544,8 +1556,8 @@ commands are in `cli/meertex/cmd_reviews.py`.
   server a few seconds after edits settle) and in a Comments panel, where
   authors reply, resolve and apply suggestions. Selecting text shows a
   floating "Comment" button (also Ctrl+Alt+M), so selecting to copy does not
-  open anything. Its box adds to your newest open review, or makes a single
-  comment or starts a review on the live text when you have none. In the
+  open anything. Its box has one "Comment" button. It adds to your newest open
+  review, or makes a single comment when you have none. In the
   review's *Files* view, clicking a line number (shift for a range) opens the
   comment box at once. That view also shows single comments and other
   reviews' threads made on the same commit.

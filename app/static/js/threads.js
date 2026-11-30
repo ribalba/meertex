@@ -429,17 +429,17 @@ export function commentForm({
   };
   ta.addEventListener("keydown", keys);
   sugg.addEventListener("keydown", keys);
+  // Cancel on its own on the left. Suggest a change and the buttons that add
+  // sit together on the right, the primary one last, as on GitHub.
   const el = h("div", { class: "rv-form" },
     ta,
     suggBox,
     error,
     h("div", { class: "rv-form-actions" },
-      toggle,
-      h("span", { class: "flex-1" }),
       onCancel ? h("button", { type: "button", class: "btn btn-sm", text: cancelText, onclick: onCancel }) : null,
-      // Secondary buttons first, the primary one last, as on GitHub.
-      [...btnEls].reverse()));
-  return { el, focus: () => ta.focus(), values };
+      h("span", { class: "flex-1" }),
+      h("div", { class: "rv-form-submit" }, toggle, [...btnEls].reverse())));
+  return { el, focus: (opts) => ta.focus(opts), values };
 }
 
 // A dialog with an optional note. Resolves with the note, or null when cancelled.
