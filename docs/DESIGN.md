@@ -751,6 +751,13 @@ sync client's, and other people's cursors show with their names (awareness).
   deletes and uploads go through the file routes (§11), which check the path
   and come back over the socket as CRDT edits. New files use
   `If-None-Match: *`.
+- The **slim view** (`app/static/js/slim.js`), for small screens. A "Slim
+  view" button in the app's header swaps the app's header, the paper's tabs
+  and the page's own header for one bar of 40 pixels and hides the footer.
+  The editor's bar holds the paper and its tabs as icons, a review's Files
+  view's bar the paper, the review and its three views. Both end in the same
+  button, which turns it off. The browser remembers the choice for both
+  pages.
 - Folders in the tree start closed. The ones a person opens stay open across
   visits (per paper and browser), and so do closed ones, also for the file
   the page opens. Making or uploading a file opens its folder, and a moved
@@ -1540,11 +1547,9 @@ commands are in `cli/meertex/cmd_reviews.py`.
   the edge of a column, the passage is looked for in both and the longest
   find wins. Selecting, clicking and double-clicking in the PDF scroll only
   the source. The PDF and the page stay where they are, and the view has no
-  footer, so the page itself never scrolls. A "Slim view" button in the app's
-  header swaps the app's header, the paper's tabs and the review's header for
-  one slim bar (the paper, the review, its three views and the same button to
-  turn it off) and hides the footer, for small screens. The browser remembers
-  the choice. *Changes since this review*: the word diff
+  footer, so the page itself never scrolls. It has the slim view (see The
+  browser editor), whose bar holds the paper, the review and its three
+  views. *Changes since this review*: the word diff
   to `live` and the latexdiff PDF. Your own open review says on its
   Conversation that everybody sees each comment at once and that there is
   nothing to submit, and its header has "Discard" while it has no comments.

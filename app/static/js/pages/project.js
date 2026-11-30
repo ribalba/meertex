@@ -18,6 +18,7 @@ import * as reviews from "./reviews.js";
 import * as references from "./references.js";
 import * as agent from "./agent.js";
 import { openThreadCounter } from "../threads.js";
+import { slimBar } from "../slim.js";
 
 const TABS = [
   { key: "overview", text: "Overview", icon: "book", path: "" },
@@ -98,9 +99,17 @@ export async function render(ctx) {
     reload: () => rerender({ scroll: null }),
   };
 
-  // The editor takes the full width below the header.
+  // The editor takes the full width below the header. It has the slim view
+  // (slim.js), with the paper's tabs as icons in the bar.
   const content = h("div", { class: tab === "editor" ? "editor-page" : "container page" });
-  const page = h("div", {}, repoHead(project, tab, tabCtx), content);
+  const slim = tab === "editor" ? slimBar({
+    crumbs: [{ text: project.name, href: base }],
+    tabs: TABS.filter((t) => t.key !== "settings" || editable)
+      .map((t) => ({ text: t.text, icon: t.icon, href: base + t.path, current: t.key === tab })),
+    label: "Paper",
+    compact: true,
+  }) : null;
+  const page = h("div", {}, slim, repoHead(project, tab, tabCtx), content);
   // Tabs render into `content`. Anything they show before their data is in
   // goes there too, so the header never blinks.
   tabCtx.main = content;

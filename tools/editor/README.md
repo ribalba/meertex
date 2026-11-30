@@ -212,7 +212,8 @@ What the tests cover:
   390 pixels without a horizontal scroll.
 - The Files view fills the window below the review's header, its source
   scrolls on its own, and LaTeX has the editor's colours. Its slim view swaps
-  the headers for one bar, hides the footer and is remembered.
+  the headers for one bar, hides the footer, is remembered and is the
+  editor's too, with the paper's tabs in the bar.
 - With a compile service: the PDF next to the review's source, a thread marks
   its lines in it, a double-click opens the comment box at the line, and the
   latexdiff PDF of the changes. Text selected in the PDF with the mouse is

@@ -714,7 +714,7 @@ def slim_view(env, browser):
     page = env.go(env.page(ctx, "rita"), f"/reviews/{env.review}/files")
     expect(page.locator("#RL4")).to_be_visible()
     header = page.locator(".app-header")
-    bar = page.locator(".rv-slim-bar")
+    bar = page.locator(".slim-bar")
     split = page.locator(".rv-files-split")
     expect(bar).to_be_hidden()
     # The button in the app's header swaps the headers for one slim bar, and
@@ -734,7 +734,7 @@ def slim_view(env, browser):
     assert box["y"] <= 44 and abs(box["y"] + box["height"] - 600) <= 1, box
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
     env.shot(page, "files-slim-1024")
-    # It is remembered, and only the Files view has it.
+    # It is remembered, and the Conversation has no slim view.
     page.reload()
     expect(bar).to_be_visible()
     expect(header).to_be_hidden()
@@ -742,16 +742,30 @@ def slim_view(env, browser):
     expect(page.locator(".rv-thread").first).to_be_visible()
     expect(header).to_be_visible()
     expect(header.get_by_role("button", name="Slim view")).to_have_count(0)
-    page.go_back()
+    # The editor has it too, with the paper's tabs as icons.
+    open_editor(env, page)
     expect(bar).to_be_visible()
-    # The same button in the bar brings the headers back.
+    for gone in (".app-header", ".app-footer", ".repo-head"):
+        expect(page.locator(gone)).to_be_hidden()
+    expect(bar).to_contain_text(env.paper["name"])
+    expect(bar.get_by_role("link", name="Editor")).to_have_attribute("aria-current", "page")
+    expect(bar.get_by_role("link", name="Reviews")).to_be_visible()
+    page.wait_for_timeout(300)
+    box = page.locator(".editor-shell").bounding_box()
+    assert box["y"] <= 44 and abs(box["y"] + box["height"] - 600) <= 1, box
+    env.shot(page, "editor-slim-1024")
+    # The same button in the bar brings the headers back, here and in the review.
     slim_off = bar.get_by_role("button", name="Slim view")
     expect(slim_off).to_have_attribute("aria-pressed", "true")
     slim_off.click()
     expect(bar).to_be_hidden()
     expect(header).to_be_visible()
+    expect(page.locator(".repo-head")).to_be_visible()
+    expect(header.get_by_role("button", name="Slim view")).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate("localStorage.getItem('meertex.slim')") == "off"
+    env.go(page, f"/reviews/{env.review}/files")
     expect(page.locator(".rv-files-head")).to_be_visible()
-    assert page.evaluate("localStorage.getItem('meertex.review.slim')") == "off"
+    expect(bar).to_be_hidden()
     ctx.close()
 
 
