@@ -1901,12 +1901,12 @@ textarea.rv-textarea { min-height: 72px; }
 @media (min-width: 768px) {
   body:has(.rv-files-page) .app-footer { display: none; }
 }
-/* The slim view (slim.js) of the editor and the review's Files view: the
-   app's header, the paper's tabs and the page's own header give way to one
-   slim bar, and the footer goes. For small screens, where those take half
-   the height. */
+/* The slim view (slim.js) of a paper's tabs: the app's header, the paper's
+   tabs and, on a review's Files view, its header give way to one slim bar,
+   and the footer goes. For small screens. Only while a bar is on the page,
+   so the pages without one keep their headers. */
 .slim-bar { display: none; }
-body.is-slim :is(.app-header, .app-footer, .repo-head, .rv-files-head) { display: none; }
+body.is-slim:has(.slim-bar) :is(.app-header, .app-footer, .repo-head, .rv-files-head) { display: none; }
 body.is-slim .slim-bar {
   display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 12px;
   font-size: 13px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);

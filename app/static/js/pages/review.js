@@ -10,14 +10,14 @@
 //
 // Each view has its own URL, so Back and Forward move between them.
 //
-// The Files view has the slim view (slim.js): one bar with the paper, the
-// review and its three views instead of the headers, and no footer.
+// In the slim view (slim.js) the Files view's bar has the paper, the review
+// and its three views instead of the paper's tabs, and the review's header
+// goes too.
 
 import { api, enc, projectUrl } from "../api.js";
 import { h, clear } from "../dom.js";
 import { icon } from "../icons.js";
 import { navigate, onLeave } from "../router.js";
-import { slimBar } from "../slim.js";
 import { renderMarkdown } from "../markdown.js";
 import { renderDiff } from "../diff.js";
 import { session } from "../session.js";
@@ -89,7 +89,9 @@ export async function render(ctx) {
     // The source and the PDF take the full width below the paper's header,
     // like the editor. The review's header keeps the page's width.
     ctx.main.className = "rv-files-page";
-    const slim = slimBar({
+    // The review's header goes in the slim view, so its bar names the review
+    // and has its three views.
+    ctx.slim?.set({
       crumbs: [{ text: p.name, href: ctx.base }, { text: reviewTitle(review) }],
       tabs: [
         { text: "Conversation", icon: "comment", href: rbase, extra: slimCount },
@@ -98,7 +100,7 @@ export async function render(ctx) {
       ],
       label: "Review",
     });
-    clear(ctx.main).append(slim,
+    clear(ctx.main).append(
       h("div", { class: "rv-files-head" }, h("div", { class: "container" }, head.el, tabs)), body);
   } else {
     clear(ctx.main).append(head.el, tabs, body);

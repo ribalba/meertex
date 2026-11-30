@@ -734,14 +734,28 @@ def slim_view(env, browser):
     assert box["y"] <= 44 and abs(box["y"] + box["height"] - 600) <= 1, box
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
     env.shot(page, "files-slim-1024")
-    # It is remembered, and the Conversation has no slim view.
+    # It is remembered, and every tab of the paper has it. There the bar has
+    # the paper's tabs, and the review's own header stays on its Conversation.
     page.reload()
     expect(bar).to_be_visible()
     expect(header).to_be_hidden()
     bar.get_by_role("link", name="Conversation").click()
     expect(page.locator(".rv-thread").first).to_be_visible()
-    expect(header).to_be_visible()
-    expect(header.get_by_role("button", name="Slim view")).to_have_count(0)
+    expect(bar).to_be_visible()
+    expect(header).to_be_hidden()
+    expect(page.locator(".rv-head")).to_be_visible()
+    expect(bar.get_by_role("link", name="Reviews")).to_have_attribute("aria-current", "page")
+    for tab in ("Overview", "History", "References"):
+        bar.get_by_role("link", name=tab).click()
+        expect(bar.get_by_role("link", name=tab)).to_have_attribute("aria-current", "page")
+        expect(bar).to_be_visible()
+        for gone in (".app-header", ".app-footer", ".repo-head"):
+            expect(page.locator(gone)).to_be_hidden()
+        env.shot(page, f"{tab.lower()}-slim-1024")
+    # A page that is not a paper's keeps its headers.
+    page.goto(f"{env.base}/")
+    expect(page.locator(".app-header")).to_be_visible()
+    expect(page.locator(".slim-bar")).to_have_count(0)
     # The editor has it too, with the paper's tabs as icons.
     open_editor(env, page)
     expect(bar).to_be_visible()

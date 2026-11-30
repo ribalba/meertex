@@ -751,13 +751,14 @@ sync client's, and other people's cursors show with their names (awareness).
   deletes and uploads go through the file routes (§11), which check the path
   and come back over the socket as CRDT edits. New files use
   `If-None-Match: *`.
-- The **slim view** (`app/static/js/slim.js`), for small screens. A "Slim
-  view" button in the app's header swaps the app's header, the paper's tabs
-  and the page's own header for one bar of 40 pixels and hides the footer.
-  The editor's bar holds the paper and its tabs as icons, a review's Files
-  view's bar the paper, the review and its three views. Both end in the same
-  button, which turns it off. The browser remembers the choice for both
-  pages.
+- The **slim view** (`app/static/js/slim.js`), for small screens, on every
+  tab of a paper. A "Slim view" button in the app's header swaps the app's
+  header and the paper's tabs for one bar of 40 pixels and hides the footer.
+  The bar holds the paper and its tabs as icons. On a review's Files view it
+  holds the paper, the review and its three views instead, and the review's
+  header goes too. The bar ends in the same button, which turns it off. The
+  browser remembers the choice for all of a paper's tabs, and pages that are
+  not a paper's keep their headers.
 - Folders in the tree start closed. The ones a person opens stay open across
   visits (per paper and browser), and so do closed ones, also for the file
   the page opens. Making or uploading a file opens its folder, and a moved

@@ -99,17 +99,19 @@ export async function render(ctx) {
     reload: () => rerender({ scroll: null }),
   };
 
-  // The editor takes the full width below the header. It has the slim view
-  // (slim.js), with the paper's tabs as icons in the bar.
+  // The editor takes the full width below the header.
   const content = h("div", { class: tab === "editor" ? "editor-page" : "container page" });
-  const slim = tab === "editor" ? slimBar({
+  // Every tab has the slim view (slim.js), with the paper's tabs as icons in
+  // its bar. A tab can put its own crumbs and views there (tabCtx.slim.set).
+  const slim = slimBar({
     crumbs: [{ text: project.name, href: base }],
     tabs: TABS.filter((t) => t.key !== "settings" || editable)
       .map((t) => ({ text: t.text, icon: t.icon, href: base + t.path, current: t.key === tab })),
     label: "Paper",
     compact: true,
-  }) : null;
-  const page = h("div", {}, slim, repoHead(project, tab, tabCtx), content);
+  });
+  tabCtx.slim = slim;
+  const page = h("div", {}, slim.el, repoHead(project, tab, tabCtx), content);
   // Tabs render into `content`. Anything they show before their data is in
   // goes there too, so the header never blinks.
   tabCtx.main = content;
