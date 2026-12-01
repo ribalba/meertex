@@ -105,6 +105,12 @@ class RemindersIn(BaseModel):
     muted: bool
 
 
+class StarIn(BaseModel):
+    """PUT /api/projects/{ref}/star: your own star on this paper (§3)."""
+
+    starred: bool
+
+
 class FolderCreate(BaseModel):
     name: str = Field(max_length=200)
     parent_id: str | None = None

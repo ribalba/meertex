@@ -259,6 +259,8 @@ class Membership(Base):
     added_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # This person gets no reminder mails about this project (DESIGN §5, Reminders).
     reminders_muted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    # This person starred the project, to find it again with the Starred filter (§3).
+    starred: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
 
 class ProjectShare(Base):

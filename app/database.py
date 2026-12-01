@@ -58,7 +58,10 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "mention_mails": "BOOLEAN NOT NULL DEFAULT true",
         "first_sign_in_at": "TIMESTAMP WITHOUT TIME ZONE",
     },
-    "memberships": {"reminders_muted": "BOOLEAN NOT NULL DEFAULT false"},
+    "memberships": {
+        "reminders_muted": "BOOLEAN NOT NULL DEFAULT false",
+        "starred": "BOOLEAN NOT NULL DEFAULT false",
+    },
     "reviews": {"mentions": "JSONB NOT NULL DEFAULT '[]'"},
     "comments": {"mentions": "JSONB NOT NULL DEFAULT '[]'"},
 }

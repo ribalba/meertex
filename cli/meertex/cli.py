@@ -305,7 +305,7 @@ def cmd_login(args) -> int:
 
 def cmd_projects(args) -> int:
     params = {}
-    for key in ("outcome", "label", "folder", "q", "year", "conference"):
+    for key in ("outcome", "label", "folder", "q", "year", "conference", "sort"):
         value = getattr(args, key)
         if value is not None:
             params[key] = value
@@ -313,6 +313,8 @@ def cmd_projects(args) -> int:
         params["archived"] = "all"
     elif args.archived:
         params["archived"] = "true"
+    if args.starred:
+        params["starred"] = "true"
     with api() as a:
         projects = a.get("/api/projects", params=params)
     if args.json:
@@ -1179,6 +1181,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--q", help="search name, title, conference and notes")
     p.add_argument("--year", type=int)
     p.add_argument("--conference")
+    p.add_argument("--starred", action="store_true", help="only the projects you starred")
+    p.add_argument("--sort", choices=("date", "updated", "created", "name", "year"),
+                   help="the order, by default the next date's (the folder's with --folder)")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--archived", action="store_true", help="only archived projects")
     group.add_argument("--all", action="store_true", help="archived and active projects")

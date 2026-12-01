@@ -20,6 +20,7 @@ SUMMARY_KEYS = {
     "id", "name", "title", "paper", "conference", "year", "track", "outcome", "labels", "archived", "role",
     "folder_id", "folder_path", "next_date", "question_count", "updated_at", "url",
     "planned", "open_threads", "writing_days", "own_writing_days", "writing", "reminders_muted",
+    "starred",
 }
 DETAIL_KEYS = SUMMARY_KEYS | {
     "conference_name", "cfp_url", "conference_url", "submission_url", "location", "publisher", "page_limit",
@@ -167,6 +168,71 @@ def test_list_filters_and_order():
         assert summary["next_date"]["kind"] == "submission"
         assert summary["next_date"]["seconds_left"] > 0
         assert soon["id"] != later["id"]
+
+
+def test_sort_orders():
+    with running_app() as client:
+        sign_in(client)
+        client.post("/api/projects", json={"name": "beta", "year": 2026})
+        time.sleep(0.01)
+        client.post("/api/projects", json={"name": "Alpha", "year": 2027,
+                                           "dates": [{"kind": "submission", "date": "2099-06-10"}]})
+        time.sleep(0.01)
+        client.post("/api/projects", json={"name": "gamma", "dates": [{"kind": "submission", "date": "2099-01-10"}]})
+        time.sleep(0.01)
+        client.post("/api/projects", json={"name": "delta", "year": 2027})
+        time.sleep(0.01)
+        client.patch("/api/projects/beta", json={"notes": "touched last"})
+
+        def names(**params) -> list[str]:
+            r = client.get("/api/projects", params=params)
+            assert r.status_code == 200, r.text
+            return [s["name"] for s in r.json()]
+
+        assert names() == names(sort="date") == ["gamma", "Alpha", "beta", "delta"]
+        assert names(sort="updated") == ["beta", "delta", "gamma", "Alpha"]
+        assert names(sort="created") == ["delta", "gamma", "Alpha", "beta"]
+        assert names(sort="name") == ["Alpha", "beta", "delta", "gamma"]
+        assert names(sort="NAME ") == ["Alpha", "beta", "delta", "gamma"]
+        # The newest year first, then the next date, papers without a year last.
+        assert names(sort="year") == ["Alpha", "delta", "beta", "gamma"]
+        assert client.get("/api/projects", params={"sort": "stars"}).status_code == 422
+
+
+def test_sort_overrides_the_folder_order():
+    with running_app() as client:
+        sign_in(client)
+        client.post("/api/projects", json={"name": "zeta", "folder": "2027"})
+        client.post("/api/projects", json={"name": "eta", "folder": "2027"})
+        assert [p["name"] for p in client.get("/api/projects", params={"folder": "2027"}).json()] == ["zeta", "eta"]
+        named = client.get("/api/projects", params={"folder": "2027", "sort": "name"}).json()
+        assert [p["name"] for p in named] == ["eta", "zeta"]
+
+
+def test_stars_are_personal():
+    with running_app() as client:
+        sign_in(client)
+        shared = client.post("/api/projects", json={"name": "shared"}).json()
+        client.post("/api/projects", json={"name": "plain"})
+        client.post(f"/api/projects/{shared['id']}/members", json={"email": "arne@example.com", "role": "viewer"})
+        assert shared["starred"] is False
+
+        r = client.put("/api/projects/shared/star", json={"starred": True})
+        assert r.status_code == 200, r.text
+        assert r.json()["starred"] is True
+        assert client.get("/api/projects/shared").json()["starred"] is True
+        assert [p["name"] for p in client.get("/api/projects", params={"starred": "true"}).json()] == ["shared"]
+        assert [p["name"] for p in client.get("/api/projects", params={"starred": "false"}).json()] == ["plain"]
+        assert client.put("/api/projects/shared/star", json={}).status_code == 422
+
+        with second_client("arne@example.com") as other:
+            # A viewer may star it too, and the owner's star is not theirs.
+            assert other.get("/api/projects", params={"starred": "true"}).json() == []
+            assert other.put("/api/projects/shared/star", json={"starred": True}).json()["starred"] is True
+            assert other.put("/api/projects/plain/star", json={"starred": True}).status_code == 404
+
+        assert client.put("/api/projects/shared/star", json={"starred": False}).json()["starred"] is False
+        assert client.get("/api/projects", params={"starred": "true"}).json() == []
 
 
 def test_delete_needs_the_owner_and_the_name():

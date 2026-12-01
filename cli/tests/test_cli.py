@@ -168,6 +168,8 @@ def test_projects_table_and_filters(fake, capsys):
     assert row.startswith("2027-icse-green-llm") and "Paper submission  in 2 days" in row and "1 ?" in row
     run(capsys, "projects", "--archived")
     assert fake.calls[1][2] == {"archived": "true"}
+    run(capsys, "projects", "--starred", "--sort", "name")
+    assert fake.calls[2][2] == {"starred": "true", "sort": "name"}
 
 
 def test_show_prints_dates_with_countdowns(fake, capsys):

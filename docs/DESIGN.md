@@ -171,6 +171,8 @@ own tree, so a shared paper can sit in `2027/Accepted` for you and in
   `position` is a float for ordering among siblings.
 - Where a project sits is stored on the member row, `memberships.folder_id`
   and `memberships.position`. `folder_id = null` is the top level.
+- A **star** is personal too. It is `memberships.starred`, so you star a
+  shared paper without your coauthors seeing it. Any member may star.
 - Deleting a folder that still holds folders or projects is 409. The client
   moves things out first.
 - Moving a folder under its own descendant is 422.
@@ -178,7 +180,13 @@ own tree, so a shared paper can sit in `2027/Accepted` for you and in
 The project list shows, per project, the name, title, conference and year,
 the outcome badge, labels, the next date with a countdown (§5) and a marker
 when a question is waiting (§6). It filters by folder, outcome, label,
-archived and free text.
+planned, starred, archived and free text. Each row has a star button, and a
+paper's header has a Star button next to Check out.
+
+The list sorts by next date (the default at the top level), folder order (the
+default inside a folder), recently updated, recently created, name or year
+(the newest first, papers without a year last). The browser keeps the order
+you picked last, and `?sort=` in the address overrides it.
 
 ### The timeline
 
@@ -991,8 +999,12 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
   - `label`, `folder` (id or path, including subfolders), `q` (name, title,
     conference, notes), `year`, `conference`.
   - `archived` is `false` (default), `true` or `all`.
-  - Order is the folder tree's when `folder` is given, else next date first,
-    then the most recently updated.
+  - `starred` is `true` for only the projects you starred, `false` for the
+    others.
+  - `sort` is `date` (next date first, then the most recently updated),
+    `updated`, `created` (newest first), `name` or `year` (newest first, then
+    by next date, no year last). Without it the order is the folder tree's
+    when `folder` is given, else `date`.
 - `POST /api/projects` with the fields of §4 plus `dates: [...]` (§5),
   `folder` (id or path), `labels`, `name` (overrides the pattern),
   `starter` (`empty`, the default, or `basic` for a `main.tex` and a
@@ -1009,6 +1021,8 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
 - `POST /api/projects/{ref}/fork` takes the fields of `POST /api/projects`.
 - `PUT /api/projects/{ref}/placement {folder_id, position?}` moves it in
   *your* tree.
+- `PUT /api/projects/{ref}/star {starred}` stars or unstars it for *you*.
+  Any member may. Returns the summary, whose `starred` is yours.
 - `PUT /api/projects/{ref}/reminders {muted}` mutes or unmutes *your*
   reminder mails for it (§5, Reminders). Any member may. Returns the summary.
 - `GET /api/reminders/preview` returns what your next reminder mail would say,
@@ -1168,7 +1182,7 @@ Projects are addressed by name or id.
 | `meertex new --planned --conference C --year Y [--date ...]` / `meertex start <project> --title T [--paper P] [--starter basic]` | A plan for a venue, and turning it into a paper (§4, Planned papers). |
 | `meertex timeline [--writing-days N]` | The timeline as text (§3, The timeline). `--writing-days` sets your usual writing time first. |
 | `meertex reminders` | What your next reminder mail would say (§5, Reminders): dates coming up, when to start writing, waiting questions. |
-| `meertex projects [--outcome O] [--label L] [--folder F] [--q TEXT] [--year Y] [--conference C] [--archived \| --all]` | The project list with countdowns. `--archived` shows only archived projects, `--all` both. |
+| `meertex projects [--outcome O] [--label L] [--folder F] [--q TEXT] [--year Y] [--conference C] [--starred] [--sort S] [--archived \| --all]` | The project list with countdowns. `--archived` shows only archived projects, `--all` both. `--starred` shows only the ones you starred. `--sort` is `date`, `updated`, `created`, `name` or `year`. |
 | `meertex show <project>` | One project with its dates, questions and versions. |
 | `meertex new --title T --conference C --year Y [--paper P] [--date kind=YYYY-MM-DD[THH:MM][@tz]]... [--set field=value]... [--folder F] [--from-json FILE] [--starter basic \| --zip FILE] [--checkout [DIR]] [--dry-run]` | Creates a project and, with `--checkout`, checks it out into `~/papers/<name>` (or DIR). `--from-json` takes the body of `POST /api/projects`. `--zip` imports a publisher's template zip (§4, Starting files). When the import fails, the project is deleted again. |
 | `meertex fork <project> [same flags as new]` | Resubmission to another venue (`POST /api/projects/{ref}/fork`), with `--checkout` like `new`. |

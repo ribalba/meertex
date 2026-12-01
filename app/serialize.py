@@ -230,6 +230,8 @@ def summary(
         "writing": _writing_dict(project, window),
         # The caller muted the reminder mails for this paper (§5, Reminders).
         "reminders_muted": bool(membership.reminders_muted),
+        # The caller starred this paper (§3).
+        "starred": bool(membership.starred),
         "updated_at": iso(project.updated_at),
         "url": project_url(project.name),
     }

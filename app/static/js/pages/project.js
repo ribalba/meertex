@@ -19,6 +19,7 @@ import * as references from "./references.js";
 import * as agent from "./agent.js";
 import { openThreadCounter } from "../threads.js";
 import { slimBar } from "../slim.js";
+import { starButton } from "../stars.js";
 
 const TABS = [
   { key: "overview", text: "Overview", icon: "book", path: "" },
@@ -146,11 +147,11 @@ export async function render(ctx) {
 // The paper on screen, for putting its header back between tabs.
 let shown = null;
 
-// The app header shows the paper's name after the logo and its Check out
-// menu next to New paper.
+// The app header shows the paper's name after the logo, and its Star button
+// and Check out menu next to New paper.
 function setHeader(p) {
   setCrumbs([{ text: p.name, href: `/p/${enc(p.name)}` }]);
-  setHeaderActions([dropdown({
+  setHeaderActions([starButton(p), dropdown({
     summary: [icon("terminal"), h("span", { class: "hide-sm", text: "Check out" }), icon("triangle-down")],
     summaryClass: "btn btn-sm",
     label: "Check out this paper",

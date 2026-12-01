@@ -7,6 +7,7 @@ import { h, clear, debounce, plural } from "../dom.js";
 import { icon } from "../icons.js";
 import { navigate, setQuery, decodePath, onLeave } from "../router.js";
 import { questionControls } from "../questions.js";
+import { starButton } from "../stars.js";
 import { countdown, formatDue, formatInMyZone, timeAgo } from "../time.js";
 import {
   blankslate, busy, confirmDialog, dropdown, flash, flashError, loading, openDialog, outcomeLabel,
@@ -29,6 +30,39 @@ const PLANNED_FILTERS = [
   ["true", "Only plans", "Only plans"],
   ["false", "Only papers", "Only papers"],
 ];
+
+// The orders of the list (GET /api/projects?sort=). "" is the server's own:
+// the folder tree's inside a folder, else the next date's.
+const SORTS = [
+  ["date", "Next date"],
+  ["updated", "Recently updated"],
+  ["created", "Recently created"],
+  ["name", "Name"],
+  ["year", "Year"],
+];
+const SORT_KEY = "meertex.home.sort";
+
+function sortOptions(inFolder) {
+  return inFolder ? [["", "Folder order"], ...SORTS] : [["", "Next date"], ...SORTS.filter(([v]) => v !== "date")];
+}
+
+// The order in the URL, else the one you picked last time.
+function initialSort(query, inFolder) {
+  let v = query.get("sort");
+  if (v === null) {
+    try { v = localStorage.getItem(SORT_KEY) || ""; } catch { v = ""; }
+  }
+  if (!inFolder && v === "date") v = "";
+  return sortOptions(inFolder).some(([k]) => k === v) ? v : "";
+}
+
+function saveSort(v) {
+  try {
+    localStorage.setItem(SORT_KEY, v);
+  } catch {
+    // A private window may refuse storage. The order then lasts for this page.
+  }
+}
 
 const COLLAPSED_KEY = "meertex.folders.collapsed";
 const DRAG_FOLDER = "application/x-meertex-folder";
@@ -77,9 +111,11 @@ export async function render(ctx) {
     outcome: ctx.query.get("outcome") || "",
     label: ctx.query.get("label") || "",
     archived: ctx.query.get("archived") === "1",
+    starred: ctx.query.get("starred") === "1",
     planned: ["true", "false"].includes(ctx.query.get("planned")) ? ctx.query.get("planned") : "",
   };
-  const state = { folderPath, filters, folders: [], all: [], list: [], questions: [] };
+  const sort = initialSort(ctx.query, Boolean(folderPath));
+  const state = { folderPath, filters, sort, folders: [], all: [], list: [], questions: [] };
 
   if (!ctx.main.querySelector(".home-page")) clear(ctx.main).append(loading());
 
@@ -154,7 +190,7 @@ export async function render(ctx) {
     details.addEventListener("toggle", () => { foldersOpen = details.open; });
     clear(sidebar).append(details);
     clear(waiting).append(waitingBox(state.questions, { reloadAll }) || "");
-    clear(head).append(pageHead(state));
+    clear(head).append(pageHead(state, sortMenu(state, () => reloadList())));
     paintList();
   }
   paint();
@@ -170,13 +206,15 @@ function fetchList(state) {
       label: f.label || null,
       archived: f.archived ? "true" : null,
       planned: f.planned || null,
+      starred: f.starred ? "true" : null,
+      sort: state.sort || null,
     },
   });
 }
 
 // --- Page head and filters --------------------------------------------------
 
-function pageHead(state) {
+function pageHead(state, sort) {
   const crumbs = [];
   if (state.folderPath) {
     const parts = state.folderPath.split("/");
@@ -190,7 +228,33 @@ function pageHead(state) {
   return h("div", { class: "flex flex-wrap mb-3" },
     h("h1", { class: "text-normal flex-1", style: { fontSize: "20px" } },
       state.folderPath ? crumbs : "Your papers"),
+    sort,
   );
+}
+
+function sortMenu(state, reload) {
+  const sorts = sortOptions(Boolean(state.folderPath));
+  const sortText = () => sorts.find(([v]) => v === state.sort)?.[1] || sorts[0][1];
+  const summary = h("span", {}, "Sort: ", h("strong", { text: sortText() }));
+  return dropdown({
+    summary: [icon("sort"), summary, icon("triangle-down")],
+    summaryClass: "btn btn-sm",
+    label: "Sort the papers",
+    align: "right",
+    items: () => [
+      { header: "Sort by" },
+      ...sorts.map(([v, t]) => ({
+        text: t, checked: state.sort === v,
+        onClick: () => {
+          state.sort = v;
+          summary.lastChild.textContent = sortText();
+          saveSort(v);
+          setQuery({ sort: v });
+          reload();
+        },
+      })),
+    ],
+  });
 }
 
 function filterBar(state, reload) {
@@ -276,19 +340,30 @@ function filterBar(state, reload) {
   });
   archived.classList.toggle("is-on", f.archived);
 
+  const starred = h("button", { type: "button", class: "btn", "aria-pressed": String(f.starred) },
+    icon(f.starred ? "star-fill" : "star"), "Starred");
+  starred.addEventListener("click", () => {
+    f.starred = !f.starred;
+    starred.setAttribute("aria-pressed", String(f.starred));
+    starred.firstChild.replaceWith(icon(f.starred ? "star-fill" : "star"));
+    setQuery({ starred: f.starred });
+    reload();
+  });
+
   const newHref = state.folderPath ? `/new?folder=${enc(state.folderPath)}` : "/new";
   return h("div", { class: "filter-bar" },
     h("div", { class: "search" }, icon("search"), search),
     outcomeMenu,
     labelMenu,
     plannedMenu,
+    starred,
     archived,
     h("a", { class: "btn btn-primary", href: newHref }, icon("book"), "New"),
   );
 }
 
 function filtersActive(f) {
-  return Boolean(f.q || f.outcome || f.label || f.archived || f.planned);
+  return Boolean(f.q || f.outcome || f.label || f.archived || f.planned || f.starred);
 }
 
 // --- The project list -------------------------------------------------------
@@ -299,6 +374,7 @@ function projectList(state, { reloadAll }) {
   const out = h("div");
   if (filtersActive(f)) {
     const parts = [];
+    if (f.starred) parts.push("starred");
     if (f.archived) parts.push("archived");
     if (f.outcome) parts.push(OUTCOME_FILTERS.find(([v]) => v === f.outcome)?.[1].toLowerCase());
     if (f.label) parts.push(`labelled ${f.label}`);
@@ -308,10 +384,16 @@ function projectList(state, { reloadAll }) {
         h("strong", { text: plural(items.length, "paper") }),
         parts.length ? ` ${parts.join(", ")}` : "",
         f.q ? [" matching ", h("strong", { text: f.q })] : ""),
-      h("a", { class: "btn-link", href: location.pathname }, icon("x"), " Clear filters")));
+      h("a", { class: "btn-link", href: clearHref(state) }, icon("x"), " Clear filters")));
   }
   if (!items.length) {
-    if (filtersActive(f)) {
+    if (f.starred && !(f.q || f.outcome || f.label || f.archived || f.planned)) {
+      out.append(blankslate({
+        iconName: "star",
+        title: state.folderPath ? "No starred papers in this folder" : "No starred papers yet",
+        text: "Star a paper with the star on its row or next to Check out on the paper. Stars are yours alone.",
+      }));
+    } else if (filtersActive(f)) {
       out.append(blankslate({ iconName: "search", title: "No papers match", text: "Try another search, or clear the filters." }));
     } else if (state.folderPath) {
       out.append(blankslate({
@@ -333,6 +415,11 @@ function projectList(state, { reloadAll }) {
   }
   out.append(h("ul", { class: "project-list" }, items.map((p) => projectRow(p, state, { reloadAll }))));
   return out;
+}
+
+// Clearing the filters keeps the order.
+function clearHref(state) {
+  return state.sort ? `${location.pathname}?sort=${enc(state.sort)}` : location.pathname;
 }
 
 function nextDateBlock(nd) {
@@ -387,7 +474,7 @@ function projectRow(p, state, { reloadAll }) {
       meta,
     ),
     side,
-    h("div", { class: "project-menu" }, menu),
+    h("div", { class: "project-menu" }, starButton(p, { compact: true }), menu),
   );
   li.addEventListener("dragstart", (e) => {
     e.dataTransfer.setData(DRAG_PROJECT, p.id);

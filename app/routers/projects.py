@@ -17,7 +17,7 @@ from .. import compiler, live, naming, services, tree
 from ..access import resolve_project
 from ..database import DB
 from ..models import OUTCOMES, Membership, Project, User, utcnow
-from ..project_schemas import PlacementIn, ProjectCreate, ProjectPatch, StartIn
+from ..project_schemas import PlacementIn, ProjectCreate, ProjectPatch, StarIn, StartIn
 from ..security import SessionOrTokenUser
 
 router = APIRouter(prefix="/api", tags=["projects"])
@@ -28,6 +28,9 @@ logger = logging.getLogger("uvicorn.error")
 FORK_KEEPS = ("title", "paper", "main_file", "compiler", "labels")
 _CREATE_ONLY = {"name", "folder", "dates", "dry_run", "starter"}
 _ATTEMPTS = 5
+# The orders of GET /api/projects?sort=. Without it the list keeps the folder
+# tree's order when a folder is given, else the next date's.
+SORTS = ("date", "updated", "created", "name", "year")
 
 
 def _escape_like(value: str) -> str:
@@ -46,7 +49,12 @@ def list_projects(
     conference: str | None = None,
     archived: str = "false",
     planned: bool | None = None,
+    starred: bool | None = None,
+    sort: str | None = None,
 ) -> list[dict]:
+    sort = (sort or "").strip().lower() or None
+    if sort is not None and sort not in SORTS:
+        raise services.unprocessable(f"Unknown sort {sort}. Use one of: {', '.join(SORTS)}")
     query = (
         db.query(Project, Membership)
         .join(Membership, Membership.project_id == Project.id)
@@ -59,6 +67,8 @@ def list_projects(
         query = query.filter(Project.archived.is_(archived == "true"))
     if planned is not None:
         query = query.filter(Project.planned.is_(planned))
+    if starred is not None:
+        query = query.filter(Membership.starred.is_(starred))
     if outcome:
         wanted = [o.strip().lower() for o in outcome.split(",") if o.strip()]
         unknown = [o for o in wanted if o != "none" and o not in OUTCOMES]
@@ -105,15 +115,29 @@ def list_projects(
         rows = [(p, m) for p, m in rows if any(lbl.lower() == wanted_label for lbl in (p.labels or []))]
 
     now = utcnow()
-    if order:
+    if order and sort is None:
         rows.sort(key=lambda r: (order.get(r[1].folder_id or "", len(order)), r[1].position, r[0].name.lower()))
         return services.summaries(db, user, rows, now)
+    if sort == "name":
+        rows.sort(key=lambda r: (r[0].name.lower(), r[0].name))
+        return services.summaries(db, user, rows, now)
+    if sort == "created":
+        rows.sort(key=lambda r: r[0].created_at, reverse=True)
+        return services.summaries(db, user, rows, now)
 
-    # Next date first, soonest on top. Then the most recently updated.
+    # The most recently updated first. That is the whole order for "updated"
+    # and breaks the ties of the others.
     rows.sort(key=lambda r: r[0].updated_at, reverse=True)
     out = services.summaries(db, user, rows, now)
-    with_date = sorted((s for s in out if s["next_date"]), key=lambda s: s["next_date"]["due_at"])
-    return with_date + [s for s in out if not s["next_date"]]
+    if sort == "updated":
+        return out
+    # Next date first, soonest on top. A stable sort keeps the updated order
+    # among papers without a date.
+    out.sort(key=lambda s: (s["next_date"] is None, s["next_date"]["due_at"] if s["next_date"] else ""))
+    if sort == "year":
+        # The newest year first, papers without a year last.
+        out.sort(key=lambda s: (s["year"] is None, -(s["year"] or 0)))
+    return out
 
 
 def _project_fields(body: ProjectCreate, base: dict | None = None) -> tuple[dict, str]:
@@ -307,6 +331,16 @@ def start_project(ref: str, body: StartIn, db: DB, user: SessionOrTokenUser) -> 
     if body.starter == "basic" and not live.list_files(project.id):
         live.add_starter_files(project.id, user.email)
     return services.detail(db, user, project, membership)
+
+
+@router.put("/projects/{ref}/star")
+def star_project(ref: str, body: StarIn, db: DB, user: SessionOrTokenUser) -> dict:
+    """Star or unstar the project for *you*. Any member may, the star is
+    theirs alone. Returns the summary."""
+    project, membership = resolve_project(db, user, ref)
+    membership.starred = body.starred
+    db.commit()
+    return services.summaries(db, user, [(project, membership)], utcnow())[0]
 
 
 @router.put("/projects/{ref}/placement")

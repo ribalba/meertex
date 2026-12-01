@@ -873,7 +873,7 @@ dialog.dialog::backdrop { background: #1f232866; }
   padding-bottom: 16px;
   border-bottom: 1px solid var(--border-muted);
 }
-.filter-bar .search { flex: 1 1 240px; position: relative; }
+.filter-bar .search { flex: 1 1 180px; position: relative; }
 .filter-bar .search .icon { position: absolute; left: 10px; top: 8px; color: var(--fg-muted); pointer-events: none; }
 .filter-bar .search input { width: 100%; padding-left: 32px; }
 .filter-summary {
@@ -910,7 +910,15 @@ dialog.dialog::backdrop { background: #1f232866; }
 .project-meta > span, .project-meta > a { display: inline-flex; align-items: center; gap: 4px; }
 .project-meta a { color: var(--fg-muted); }
 .project-meta a:hover { color: var(--accent); }
-.project-menu { flex: none; margin: -4px -8px 0 -8px; }
+.project-menu { flex: none; display: flex; align-items: flex-start; margin: -4px -8px 0 -8px; }
+
+/* The star, yours alone. A starred one keeps the plain button and turns the
+   icon yellow, like GitHub's Starred button. */
+.btn.star-toggle[aria-pressed="true"] { color: var(--fg); background: var(--bg-subtle); border-color: var(--border); }
+.btn.star-toggle[aria-pressed="true"]:hover { background: var(--bg-muted); }
+.star-toggle[aria-pressed="true"] .star-icon,
+.btn.star-toggle[aria-pressed="true"] .icon { color: var(--attention-emph); }
+.btn-octicon.star-toggle:hover .star-icon { color: var(--attention-emph); }
 .project-side {
   flex: none;
   display: flex;
