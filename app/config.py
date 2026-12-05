@@ -123,6 +123,18 @@ class Settings(BaseSettings):
     # loop off, for a laptop or a second copy of the app on the same database.
     reminders_enabled: bool = True
 
+    # --- Project templates (docs/DESIGN.md §4, Templates) ------------------------
+    # A git repository of templates, kept apart from meertex's own code. The
+    # server clones it into TEMPLATES_DIR at start and pulls it every
+    # TEMPLATES_REFRESH_MINUTES (0: only at start). A private repository takes
+    # a token in the URL (https://x-access-token:TOKEN@github.com/...). Empty
+    # leaves TEMPLATES_DIR as it is, for a checkout made by hand.
+    templates_repo: str = ""
+    templates_ref: str = "main"
+    # DATA_DIR/templates when empty.
+    templates_dir: Path | None = None
+    templates_refresh_minutes: int = 60
+
     # The pattern a new account names its projects with (§4).
     default_naming_pattern: str = "{year}-{conference|lower}-{paper|lower}"
 
@@ -139,6 +151,10 @@ class Settings(BaseSettings):
     @property
     def projects_dir(self) -> Path:
         return self.data_dir / "projects"
+
+    @property
+    def templates_path(self) -> Path:
+        return self.templates_dir or self.data_dir / "templates"
 
     @property
     def instance_admin_emails(self) -> frozenset[str]:

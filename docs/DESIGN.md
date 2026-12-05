@@ -318,7 +318,8 @@ name a project would get, without creating anything.
 ### Starting files
 
 A new project starts empty, with the `basic` starter (a `main.tex` and a
-`refs.bib`), or from a **template zip**, such as a publisher's author kit.
+`refs.bib`), from one of the server's **project templates** (see Templates
+below), or from a **template zip**, such as a publisher's author kit.
 `POST /api/projects/{ref}/import` takes the zip as the body and writes its
 files into the live document as one snapshot.
 
@@ -344,6 +345,78 @@ the venue's class, and an empty `refs.bib`. The form creates the paper empty
 and writes the two files through the files API (§11). The first
 `\title{Untitled}` of the file becomes the paper's title, escaped for LaTeX.
 When a write fails, the paper is deleted again, like after a failed import.
+
+### Templates
+
+A **project template** is a folder of starting files for a kind of venue or
+document, such as an IEEE conference paper, an ACM paper, a CEUR workshop
+paper or a DFG proposal. The code is `app/templates.py`.
+
+The templates live in a git repository of their own
+(`github.com/ribalba/meertex-templates`), apart from meertex's code, so a
+template changes without a deploy of the server.
+
+- **Where they come from.** With `TEMPLATES_REPO` set, the server clones that
+  repository (branch `TEMPLATES_REF`, depth 1) into `TEMPLATES_DIR`
+  (`DATA_DIR/templates` by default) in the background at start, and pulls it
+  every `TEMPLATES_REFRESH_MINUTES` (60, 0 pulls only at start). A pull is a
+  fetch and a hard reset to what the branch holds. A private repository takes
+  a token in the URL. The address never shows with its token in logs or
+  answers.
+- Only a clone meertex made itself is ever reset. It carries
+  `.git/meertex-managed`. A `TEMPLATES_DIR` without that mark is read as it is
+  and never pulled, so pointing it at a checkout of your own does no harm.
+  Without `TEMPLATES_REPO` the server reads `TEMPLATES_DIR` as it is, which
+  suits a developer machine (`TEMPLATES_DIR=../meertex-templates`).
+- A failed clone or pull is logged and kept for the admins (below). The
+  templates there already stay in use.
+- **The format.** Every top-level folder with a `template.toml` is one
+  template, and the folder's name is its id (`^[a-z0-9][a-z0-9-]{0,63}$`,
+  not `empty` or `basic`). Every other file in the folder becomes a file of
+  the new project, at the same path. `template.toml` has `name` and
+  `main_file` (required, a file of the template), `description`,
+  `category` (`Conference paper`, `Workshop paper`, `Journal article`,
+  `Proposal`, `Report`, `Thesis`, anything else is `Other`), `classes` (the
+  LaTeX classes it is made for), `language`, `order` (inside the category,
+  lower first, default 100), `fill`, `source` and `license`.
+- Files are read like the members of a template zip. Links, build outputs,
+  `.git`, `.DS_Store` and similar leftovers are left out, every path must pass
+  the live document's path check, and a template holds at most 500 files and
+  50 MB. A template that breaks a rule (no main file, a `fill` file it does
+  not have, a `template.toml` that does not parse) is left out and logged,
+  and the others stay usable.
+- **Placeholders.** In the files `fill` lists, `{{title}}`, `{{author}}`,
+  `{{conference}}`, `{{year}}` and `{{track}}` are replaced with the project's
+  title, the creating account's name, the conference, the year and the track,
+  escaped for LaTeX and on one line. A paper without a title is `Untitled`.
+  The others may be empty. Any other `{{...}}` stays as it is.
+- **Starting from one.** `starter: "<id>"` on `POST /api/projects` and on
+  `POST /api/projects/{ref}/start` writes the template's files as the
+  project's first snapshot and sets `main_file` to the template's, unless the
+  body names a `main_file` of its own. On `start` the files are only written
+  into a project without files, like the basic starter. An unknown id is a
+  422 before anything is made. A fork ignores `starter`.
+- `GET /api/templates` returns `{templates: [{id, name, description,
+  category, classes, main_file, language, files, source, license}]}` in list
+  order, for any signed-in account. Instance admins (§18) also get `source:
+  {repo, ref, commit, refreshed_at, error}`.
+- `GET /api/templates/{id}` returns one template plus `preview`, the first
+  64 KB of its main file with the placeholders as written.
+- `POST /api/templates/refresh` pulls at once and returns what
+  `GET /api/templates` returns. Instance admins only, 404 for anybody else.
+- **Overleaf.** meertex never fetches from Overleaf. Overleaf's terms forbid
+  automated downloading, it has no API for its gallery, and its templates
+  carry licences of their own ("Other (as stated in the work)"). A template
+  from there is downloaded by hand as a zip. It can start a paper through the
+  zip import above, or become a template of the repository with its
+  `tools/from-zip.py` after its licence was checked.
+
+In the web app, "Start with" on the new-paper form and in "Start the paper"
+offers **A template** when the server has any, as a select grouped by
+category with the chosen template's description and its files. When the
+venue's class (the assistant's answer, §21) names a class a template lists,
+that template is chosen, ahead of the venue's format, because it brings the
+class's whole layout.
 
 ### Planned papers
 
@@ -1007,8 +1080,8 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
     when `folder` is given, else `date`.
 - `POST /api/projects` with the fields of §4 plus `dates: [...]` (§5),
   `folder` (id or path), `labels`, `name` (overrides the pattern),
-  `starter` (`empty`, the default, or `basic` for a `main.tex` and a
-  `refs.bib`) and `dry_run`. Returns 201 and the full project. A folder
+  `starter` (`empty`, the default, `basic` for a `main.tex` and a
+  `refs.bib`, or the id of a project template, §4, Templates) and `dry_run`. Returns 201 and the full project. A folder
   path that does not exist yet is created. `dry_run` returns 200 and
   `{name, dry_run: true}`.
 - `GET /api/projects/{ref}` returns the summary plus every field of §4,
@@ -1150,6 +1223,11 @@ line number opens the file at that line.
 
 - `GET /api/projects/{ref}/sync` (WebSocket, §10).
 
+### Templates
+
+- `GET /api/templates`, `GET /api/templates/{id}` and
+  `POST /api/templates/refresh`, see §4, Templates.
+
 ### Assistant
 
 - `GET /api/assistant` returns `{enabled}`, whether this server has the
@@ -1179,12 +1257,13 @@ Projects are addressed by name or id.
 | Command | What it does |
 | --- | --- |
 | `meertex login [--server URL] [--email E]` | Mails a code, asks for it, stores an API token in `~/.meertex/token`. |
-| `meertex new --planned --conference C --year Y [--date ...]` / `meertex start <project> --title T [--paper P] [--starter basic]` | A plan for a venue, and turning it into a paper (§4, Planned papers). |
+| `meertex new --planned --conference C --year Y [--date ...]` / `meertex start <project> --title T [--paper P] [--starter ID]` | A plan for a venue, and turning it into a paper (§4, Planned papers). |
+| `meertex templates [ID]` | The project templates a new paper can start from, grouped by category (§4, Templates). With an id, that template's files and the start of its main file. |
 | `meertex timeline [--writing-days N]` | The timeline as text (§3, The timeline). `--writing-days` sets your usual writing time first. |
 | `meertex reminders` | What your next reminder mail would say (§5, Reminders): dates coming up, when to start writing, waiting questions. |
 | `meertex projects [--outcome O] [--label L] [--folder F] [--q TEXT] [--year Y] [--conference C] [--starred] [--sort S] [--archived \| --all]` | The project list with countdowns. `--archived` shows only archived projects, `--all` both. `--starred` shows only the ones you starred. `--sort` is `date`, `updated`, `created`, `name` or `year`. |
 | `meertex show <project>` | One project with its dates, questions and versions. |
-| `meertex new --title T --conference C --year Y [--paper P] [--date kind=YYYY-MM-DD[THH:MM][@tz]]... [--set field=value]... [--folder F] [--from-json FILE] [--starter basic \| --zip FILE] [--checkout [DIR]] [--dry-run]` | Creates a project and, with `--checkout`, checks it out into `~/papers/<name>` (or DIR). `--from-json` takes the body of `POST /api/projects`. `--zip` imports a publisher's template zip (§4, Starting files). When the import fails, the project is deleted again. |
+| `meertex new --title T --conference C --year Y [--paper P] [--date kind=YYYY-MM-DD[THH:MM][@tz]]... [--set field=value]... [--folder F] [--from-json FILE] [--starter ID \| --zip FILE] [--checkout [DIR]] [--dry-run]` | Creates a project and, with `--checkout`, checks it out into `~/papers/<name>` (or DIR). `--from-json` takes the body of `POST /api/projects`. `--starter` is `empty`, `basic` or a template id (`meertex templates`). `--zip` imports a publisher's template zip (§4, Starting files). When the import fails, the project is deleted again. |
 | `meertex fork <project> [same flags as new]` | Resubmission to another venue (`POST /api/projects/{ref}/fork`), with `--checkout` like `new`. |
 | `meertex link <dir> [--project P]` | Turns an existing folder into a checkout. Without `--project` it creates one from the folder's contents (asks for the fields it needs). With `--project` the project must be empty. |
 | `meertex checkout <project> [DIR]` | Writes the project into DIR (default `~/papers/<name>`), which must be empty or missing, and registers it. |
@@ -1913,6 +1992,8 @@ document.
 | `GRAMMAR_URL` | The LanguageTool server (§17). The compose files point it at their `languagetool` service. Empty turns the check off. |
 | `GRAMMAR_TIMEOUT_SECONDS`, `GRAMMAR_ALLOW_PUBLIC_HOSTS`, `GRAMMAR_MAX_CONCURRENT` | 20, `false`, 3 (§17, The checker). |
 | `LANGUAGETOOL_MEMORY` | `1536m`, the `languagetool` container's limit. |
+| `TEMPLATES_REPO` | The git repository of the project templates (§4, Templates). The Coolify compose file defaults it to `https://github.com/ribalba/meertex-templates`. Empty reads `TEMPLATES_DIR` as it is. A private repository takes a token in the URL. |
+| `TEMPLATES_REF`, `TEMPLATES_DIR`, `TEMPLATES_REFRESH_MINUTES` | `main`, `DATA_DIR/templates`, 60. 0 pulls only at start. |
 
 Traefik passes WebSockets through without extra settings.
 

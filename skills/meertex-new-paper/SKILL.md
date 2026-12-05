@@ -145,9 +145,20 @@ would get, then create it.
 }
 ```
 
-If the CFP links the venue's official LaTeX author kit as a zip (ACM's
-acmart, IEEE's conference template, Springer's LNCS, LIPIcs, USENIX and so
-on), download it into your scratchpad and pass it with `--zip`. Its files
+First run `meertex templates`. It lists the server's project templates,
+which hold the user's own layout for a kind of venue (sections, macros,
+back matter). When one is made for the venue's class (`meertex templates
+<id>` shows its class, for example `IEEEtran` for `IEEEtran conference`),
+start from it with `--starter <id>` and leave `--zip` out. The title, the
+user's name, the conference and the year are filled in.
+
+```bash
+meertex new --from-json "$SCRATCH/new-paper.json" --starter ieee-conference --checkout --json
+```
+
+When no template fits, or the CFP asks for its own kit, and the CFP links
+the venue's official LaTeX author kit as a zip (ACM's acmart, IEEE's
+conference template, Springer's LNCS, LIPIcs, USENIX and so on), download it into your scratchpad and pass it with `--zip`. Its files
 become the paper's files, and meertex picks the kit's sample paper as the
 main file. Take the zip from the publisher's or the venue's own site, never
 from a mirror. Leave `--zip` out when there is no official zip.
@@ -166,7 +177,7 @@ import fails, nothing is created, and the error says why.
 
 ## 6. Without an author kit (only when the user asks)
 
-When the venue has no zip and the user wants a starting point, set up a
+When no template fits, the venue has no zip and the user wants a starting point, set up a
 minimal `main.tex` in the checkout with the required class and the title.
 Take the class from TeX Live when it is installed (`kpsewhich acmart.cls`).
 Do not copy sample content beyond what the class needs.

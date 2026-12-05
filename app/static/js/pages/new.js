@@ -48,9 +48,27 @@ export function importSummary(result, zipName) {
     others.length ? [" Other papers in the kit: ", others.slice(0, 3).join(", "), others.length > 3 ? " and more" : "", ". Change the main file in Settings if you want one of those."] : "");
 }
 
-// "Start with" offers an empty start, the basic starter or a publisher's template zip. Used
-// here and by "Start the paper" on a plan's overview. On /new the assistant can
-// add the venue's own format with offer().
+// The server's project templates (DESIGN §4, Templates), loaded once per page
+// load. An empty list when the server has none or the request fails, so the
+// choice is simply not offered.
+let templateList = null;
+function loadTemplates() {
+  templateList ??= api.get("/api/templates").then((r) => r?.templates || [], () => []);
+  return templateList;
+}
+
+// The template made for the venue's LaTeX class, such as "IEEEtran" in
+// "IEEEtran conference", or null.
+function templateForClass(list, venueClass) {
+  const words = String(venueClass || "").toLowerCase().split(/[^a-z0-9-]+/).filter(Boolean);
+  if (!words.length) return null;
+  return list.find((t) => (t.classes || []).some((c) => words.includes(String(c).toLowerCase()))) || null;
+}
+
+// "Start with" offers an empty start, the basic starter, one of the server's
+// templates or a publisher's template zip. Used here and by "Start the paper"
+// on a plan's overview. On /new the assistant can add the venue's own format
+// with offer().
 export function starterChoice() {
   const name = nextId("starter");
   const option = (value, title, text, checked = false) => h("label", { class: "choice" },
@@ -59,7 +77,33 @@ export function starterChoice() {
   const el = h("div", {},
     option("empty", "Empty", "Start without files, for example to link an existing folder with meertex link.", true),
     option("basic", "Basic", "A main.tex and a refs.bib to start writing."),
+    option("template", "A template", "Starting files laid out for a kind of venue or document. Your title and name are filled in."),
     option("zip", "A publisher's template", "The zip of an author kit, such as ACM's acmart or IEEE's conference template. Its files become the paper's files."));
+
+  // The templates: a select grouped by category, what the chosen one is and
+  // which files it brings. Hidden until the list is in, and for good when
+  // the server has none.
+  const templateOption = el.querySelector("input[value=template]").closest(".choice");
+  templateOption.hidden = true;
+  const templateSelect = h("select", { class: "form-select input-block mt-2", "aria-label": "Template" });
+  const templateAbout = h("div", { class: "text-small color-muted mt-2" });
+  let templates = [];
+  const chosenTemplate = () => templates.find((t) => t.id === templateSelect.value) || null;
+  function paintTemplate() {
+    const t = chosenTemplate();
+    clear(templateAbout);
+    if (!t) return;
+    templateAbout.append(
+      t.description ? h("p", { class: "mb-1", text: t.description }) : null,
+      h("details", {},
+        h("summary", { text: `${plural(t.files.length, "file")}, the main file is ${t.main_file}` }),
+        h("pre", { class: "starter-preview mt-2", text: t.files.join("\n") })));
+  }
+  const pickTemplate = () => { el.querySelector("input[value=template]").checked = true; };
+  templateSelect.addEventListener("change", () => { pickTemplate(); paintTemplate(); });
+  templateSelect.addEventListener("focus", pickTemplate);
+  templateOption.querySelector("div").append(templateSelect, templateAbout);
+  let wantedClass = "";
   // Choosing a file picks the template option, so nobody uploads a zip and
   // then creates an empty paper by mistake.
   const zipInput = h("input", { type: "file", accept: ".zip,application/zip", class: "form-control mt-2", "aria-label": "Template zip" });
@@ -69,6 +113,32 @@ export function starterChoice() {
   el.lastElementChild.querySelector("div").append(zipInput);
 
   const value = () => el.querySelector(`input[name="${name}"]:checked`)?.value || "empty";
+
+  // Chooses the template for the venue's class, when there is one. It beats
+  // the venue's format, because a template brings the class's whole layout.
+  function preferTemplateFor(venueClass) {
+    wantedClass = venueClass;
+    const t = templateForClass(templates, venueClass);
+    if (!t) return;
+    templateSelect.value = t.id;
+    paintTemplate();
+    pickTemplate();
+  }
+
+  loadTemplates().then((list) => {
+    templates = list;
+    if (!list.length) return;
+    const groups = new Map();
+    for (const t of list) {
+      if (!groups.has(t.category)) groups.set(t.category, []);
+      groups.get(t.category).push(t);
+    }
+    templateSelect.append(...[...groups].map(([category, ts]) => h("optgroup", { label: category },
+      ts.map((t) => h("option", { value: t.id }, t.name)))));
+    templateOption.hidden = false;
+    paintTemplate();
+    if (wantedClass) preferTemplateFor(wantedClass);
+  });
 
   // What the assistant on /new found (offer() below). The venue's own main.tex
   // becomes a choice above Empty, and the author kit's address goes above the
@@ -106,6 +176,7 @@ export function starterChoice() {
         ". Download it and choose the zip here to start from its files.");
       zipInput.before(kitLine);
     }
+    preferTemplateFor(template);
   }
   // The files of the venue's format, with the paper's title in place of
   // \title{Untitled}. Null for any other choice.
@@ -128,8 +199,14 @@ export function starterChoice() {
     zipInput,
     value,
     problem,
-    // What the server's `starter` takes. A zip is imported after creating.
-    starter: () => (value() === "basic" ? "basic" : "empty"),
+    // What the server's `starter` takes: empty, basic or a template's id. A
+    // zip is imported after creating.
+    starter: () => {
+      if (value() === "basic") return "basic";
+      if (value() === "template" && chosenTemplate()) return chosenTemplate().id;
+      return "empty";
+    },
+    template: chosenTemplate,
     zip: () => (value() === "zip" ? zipInput.files[0] || null : null),
     offer,
     venueFiles,
@@ -488,6 +565,7 @@ export async function render(ctx) {
     const zip = plan ? null : starter.zip();
     // The venue's format starts as an empty paper. Its two files follow.
     const files = plan ? null : starter.venueFiles(title.value.trim());
+    const fromTemplate = plan || starter.value() !== "template" ? null : starter.template();
     try {
       const { project, imported } = await busy(submit, async () => {
         const made = await api.post("/api/projects", { ...body(false), dates: ds });
@@ -524,6 +602,7 @@ export async function render(ctx) {
           imported ? importSummary(imported, zip.name) : null,
           h("p", {}, "Created ", h("strong", { text: project.name }), ". ",
             files ? "It starts with a main.tex in the venue's format. " : null,
+            fromTemplate ? `It starts from the template ${fromTemplate.name}. ` : null,
             h("a", { href: editorHref(base), text: "Write in the browser" }),
             ", or check it out on your computer:"),
           commandLine(`meertex checkout ${project.name}`)), "success");

@@ -143,8 +143,9 @@ def add_commands(cmd: Callable[..., argparse.ArgumentParser], common: argparse.A
     p.add_argument("project")
     p.add_argument("--title", required=True)
     p.add_argument("--paper", help="the short name, the {paper} of the naming pattern")
-    p.add_argument("--starter", choices=("empty", "basic"), default="empty",
-                   help="starting files when the project has none, empty (default) or basic")
+    p.add_argument("--starter", metavar="ID", default="empty",
+                   help="starting files when the project has none: empty (default), basic, "
+                        "or a template id from meertex templates")
     p.add_argument("--keep-name", action="store_true", help="keep the plan's name instead of building it again")
     p.add_argument("--checkout", nargs="?", const="", metavar="DIR",
                    help="check it out, into DIR or $MEERTEX_PAPERS/<name>")

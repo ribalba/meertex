@@ -25,6 +25,7 @@ from . import (
     cmd_refs,
     cmd_reminders,
     cmd_reviews,
+    cmd_templates,
     cmd_update,
     config,
     output,
@@ -484,8 +485,8 @@ def _template_zip(args, body: dict) -> bytes | None:
     zip_arg = getattr(args, "zip", None)
     if not zip_arg:
         return None
-    if body.get("starter") == "basic":
-        raise UsageError("--zip and --starter basic both give the starting files. Use one of them.")
+    if body.get("starter", "empty") != "empty":
+        raise UsageError(f"--zip and --starter {body['starter']} both give the starting files. Use one of them.")
     path = Path(zip_arg).expanduser()
     if not path.is_file():
         raise UsageError(f"{path} is not a file.")
@@ -1140,8 +1141,9 @@ def _project_flags(p: argparse.ArgumentParser, *, creating: bool = True, starter
     p.add_argument("--folder", help="your folder for it, by path (2027/Submitted)")
     p.add_argument("--from-json", metavar="FILE", help="the body of POST /api/projects, - for stdin")
     if starter:
-        p.add_argument("--starter", choices=("empty", "basic"),
-                       help="the starting files, empty (default) or basic for a main.tex and a refs.bib")
+        p.add_argument("--starter", metavar="ID",
+                       help="the starting files: empty (default), basic for a main.tex and a refs.bib, "
+                            "or a template id from meertex templates")
         p.add_argument("--zip", metavar="FILE",
                        help="a publisher's template zip (an author kit). Its files become the paper's files")
         p.add_argument("--planned", action="store_true",
@@ -1297,6 +1299,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd_planning.add_commands(cmd, common)
     cmd_refs.add_commands(cmd, common)
     cmd_reminders.add_commands(cmd, common)
+    cmd_templates.add_commands(cmd, common)
     cmd_update.add_commands(cmd, common)
     return parser
 

@@ -94,6 +94,13 @@ services:
       # The daily reminder mails before deadlines (docs/DESIGN.md §5).
       REMINDERS_ENABLED: ${REMINDERS_ENABLED:-true}
 
+      # The project templates (docs/DESIGN.md §4, Templates): a git repository
+      # of their own, cloned into DATA_DIR/templates at start and pulled every
+      # hour. A private repository takes a token in the URL.
+      TEMPLATES_REPO: ${TEMPLATES_REPO-https://github.com/ribalba/meertex-templates}
+      TEMPLATES_REF: ${TEMPLATES_REF:-main}
+      TEMPLATES_REFRESH_MINUTES: ${TEMPLATES_REFRESH_MINUTES:-60}
+
       LOGIN_TOKEN_TTL_MINUTES: ${LOGIN_TOKEN_TTL_MINUTES:-30}
       SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-43200}
       LOGIN_CODE_MAX_ATTEMPTS: ${LOGIN_CODE_MAX_ATTEMPTS:-5}

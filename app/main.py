@@ -43,6 +43,7 @@ from .routers import (
     reminders,
     reviews,
     sync,
+    templates,
     timeline,
     versions,
 )
@@ -60,11 +61,13 @@ async def lifespan(app: FastAPI):
     init_db()
     # The live slice starts its background work (snapshots, idle rooms) here
     # and writes every open room out on shutdown. The reminder mails (§5) run
-    # beside it unless REMINDERS_ENABLED is off.
+    # beside it unless REMINDERS_ENABLED is off, and so does the pull of the
+    # project templates when TEMPLATES_REPO is set (§4, Templates).
     from . import reminders as reminder_mails
+    from . import templates as project_templates
     from .live import rooms
 
-    async with rooms.running(), reminder_mails.running():
+    async with rooms.running(), reminder_mails.running(), project_templates.running():
         yield
 
 
@@ -89,6 +92,7 @@ app.include_router(versions.router)
 app.include_router(questions.router)
 app.include_router(files.router)
 app.include_router(imports.router)
+app.include_router(templates.router)
 app.include_router(blobs.router)
 app.include_router(history.router)
 app.include_router(sync.router)

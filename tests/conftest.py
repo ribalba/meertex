@@ -30,6 +30,9 @@ os.environ["REMINDERS_ENABLED"] = "false"
 # Every first sign-in would make an example paper, and most tests count the
 # papers. tests/test_example.py switches it on.
 os.environ["EXAMPLE_PAPER"] = "false"
+# No clone of a templates repository. tests/test_templates.py points
+# TEMPLATES_DIR at folders of its own.
+os.environ["TEMPLATES_REPO"] = ""
 if os.environ.get("MEERTEX_TEST_DB"):
     os.environ["DATABASE_URL"] = os.environ["MEERTEX_TEST_DB"]
 else:

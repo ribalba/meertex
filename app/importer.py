@@ -161,6 +161,19 @@ def import_zip(project_id: str, data: bytes, editor: str, replace: bool = False)
             raise ImportRefused("The zip unpacks to more than 200 MB")
         contents[path] = body
 
+    written = write_files(project_id, contents, editor, replace=replace)
+    out.files = written.files
+    out.main_file, out.main_candidates = written.main_file, written.main_candidates
+    return out
+
+
+def write_files(project_id: str, contents: dict[str, bytes], editor: str, replace: bool = False) -> Imported:
+    """Write ``contents`` (checked paths and their bytes) into the live
+    document as one snapshot. Text stays text, the rest becomes blobs. Used
+    by the zip import and by templates (app/templates.py). Raises
+    ImportRefused when files exist already and ``replace`` is false."""
+    settings = get_settings()
+    out = Imported()
     texts = {p: b.decode() for p, b in contents.items() if ydoc.is_text(b, settings.max_text_bytes)}
     out.main_file, out.main_candidates = guess_main(texts)
 

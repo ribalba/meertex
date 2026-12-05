@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
-from .. import compiler, live, naming, services, tree
+from .. import compiler, live, naming, services, templates, tree
 from ..access import resolve_project
 from ..database import DB
 from ..models import OUTCOMES, Membership, Project, User, utcnow
@@ -35,6 +35,24 @@ SORTS = ("date", "updated", "created", "name", "year")
 
 def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _template(starter: str) -> templates.Template | None:
+    """The project template a starter names, None for the built-in ones.
+    Unknown ids are a 422 before anything is made."""
+    if starter in templates.BUILT_IN:
+        return None
+    try:
+        return templates.get(starter)
+    except KeyError:
+        raise services.unprocessable(f"There is no template called {starter}. GET /api/templates lists them.") from None
+
+
+def _fill(project: Project, user: User) -> dict[str, str]:
+    return templates.values(
+        title=project.title or "", author=user.name or "", conference=project.conference or "",
+        year=project.year, track=project.track or "",
+    )
 
 
 @router.get("/projects")
@@ -208,9 +226,10 @@ def _new_project(
         "title": draft.title,
     }
     base_name = services.check_name(body.name) if body.name else services.pattern_name(user, naming_fields)
-    # Every date is checked before anything is written.
+    # Every date and the template are checked before anything is written.
     for d in body.dates:
         services.new_date("", d, 0.0)
+    template = _template(starter) if source is None else None
 
     if body.dry_run:
         response.status_code = 200
@@ -232,6 +251,9 @@ def _new_project(
     try:
         if source is not None:
             live.fork_project(source.id, project.id, f"Resubmission of {source.name}")
+        elif template is not None:
+            live.init_project(project.id)
+            templates.apply(project.id, template, _fill(project, user), user.email)
         else:
             live.init_project(project.id, starter)
     except Exception as exc:
@@ -242,6 +264,9 @@ def _new_project(
         live.delete_project(project.id)
         raise HTTPException(status_code=500, detail="The project's files could not be made. Nothing was kept.") from exc
 
+    if template is not None and "main_file" not in body.model_fields_set:
+        project.main_file = template.main_file
+        db.commit()
     membership = db.get(Membership, (project.id, user.id))
     return services.detail(db, user, project, membership)
 
@@ -305,6 +330,7 @@ def start_project(ref: str, body: StartIn, db: DB, user: SessionOrTokenUser) -> 
     project, membership = resolve_project(db, user, ref, "editor")
     if not project.planned:
         raise services.unprocessable("This is a paper already, not a plan")
+    template = _template(body.starter)
     title = body.title.strip()
     if not title:
         raise services.unprocessable("A paper needs a title")
@@ -328,8 +354,13 @@ def start_project(ref: str, body: StartIn, db: DB, user: SessionOrTokenUser) -> 
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Could not find a free name. Try again.") from None
-    if body.starter == "basic" and not live.list_files(project.id):
-        live.add_starter_files(project.id, user.email)
+    if not live.list_files(project.id):
+        if body.starter == "basic":
+            live.add_starter_files(project.id, user.email)
+        elif template is not None:
+            templates.apply(project.id, template, _fill(project, user), user.email)
+            project.main_file = template.main_file
+            db.commit()
     return services.detail(db, user, project, membership)
 
 

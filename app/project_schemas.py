@@ -17,6 +17,8 @@ Compiler = Literal[COMPILERS]
 VersionKind = Literal[VERSION_KINDS]
 # Nobody can be added as, or made, the owner. There is exactly one.
 GrantableRole = Literal["editor", "reviewer", "viewer"]
+# "empty", "basic" or a template id (app/templates.py, ID_RE).
+STARTER_PATTERN = r"^[a-z0-9][a-z0-9-]{0,63}$"
 
 _URL = 2000
 
@@ -74,9 +76,10 @@ class ProjectCreate(ProjectFields):
     # A folder id or a path like "2027/Submitted", created when missing.
     folder: str | None = Field(default=None, max_length=2000)
     dates: list[DateIn] = Field(default_factory=list, max_length=100)
-    # The files the project starts with. "template" is the venue's LaTeX
+    # The files the project starts with: "empty", "basic" or the id of a
+    # project template (§4, Templates). "template" is the venue's LaTeX
     # class (§4), which says nothing about the files.
-    starter: Literal["empty", "basic"] = "empty"
+    starter: str = Field(default="empty", pattern=STARTER_PATTERN)
     dry_run: bool = False
 
 
@@ -85,7 +88,7 @@ class StartIn(BaseModel):
 
     title: str = Field(min_length=1, max_length=2000)
     paper: str | None = Field(default=None, max_length=200)
-    starter: Literal["empty", "basic"] = "empty"
+    starter: str = Field(default="empty", pattern=STARTER_PATTERN)
     keep_name: bool = False
 
 

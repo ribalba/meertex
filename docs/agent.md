@@ -137,6 +137,8 @@ git -C ~/backup/<name> -c http.extraHeader="Authorization: Bearer $T" pull --ff-
 
 ```bash
 meertex new --from-json new.json --checkout --json    # a new paper (the meertex-new-paper skill does the CFP part)
+meertex templates                                     # the templates a new paper can start from, by category
+meertex new --from-json new.json --starter ieee-conference --checkout --json   # starting from one of them
 meertex new --from-json new.json --zip kit.zip --checkout --json   # starting from a publisher's author kit
 meertex fork <project> --from-json venue.json --checkout   # resubmit to another venue
 meertex set <project> outcome=accepted doi=10.1145/...
@@ -144,7 +146,7 @@ meertex date <project> set submission 2027-01-22@AoE  # a deadline moved
 meertex answer <project> submission yes --at deadline # the user said it was handed in
 meertex version <project> camera_ready --pdf main.pdf # freeze a version, attach the PDF
 meertex new --planned --conference ICT4S --year 2027 --date submission=2026-12-10@AoE   # a venue without a topic yet
-meertex start <plan> --title "..." --starter basic    # the topic is clear: the plan becomes a paper
+meertex start <plan> --title "..." --starter basic    # the topic is clear: the plan becomes a paper (or --starter <template id>)
 ```
 
 ## Planning
