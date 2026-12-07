@@ -6,7 +6,7 @@
 # and 5.5 GB on disk. It brings Python 3, latexmk, synctex, latexdiff, biber
 # and the luaotfload font database. The service needs pandoc as well, which
 # is added below (about 170 MB).
-FROM texlive/texlive:TL2025-historic@sha256:dbd65d778eb83de9b45fb0a8deb3afe44cbbaba2272e4e1e644e94dda52c7109
+FROM texlive/texlive:TL2025-historic@sha256:3d914d7a71f700f1f77a6f4a4b357f05254218befd0e2c3fed14e872475f63c5
 
 ARG MEERTEX_VERSION=0.0.0
 # pandoc turns a Markdown main file into LaTeX (docs/DESIGN.md §14,
