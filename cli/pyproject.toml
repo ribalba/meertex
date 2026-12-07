@@ -20,7 +20,7 @@ classifiers = [
     "Topic :: Text Processing :: Markup :: LaTeX",
 ]
 dependencies = [
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "pycrdt==0.14.13",
     "diff-match-patch==20241021",
     "websockets==17.4",
