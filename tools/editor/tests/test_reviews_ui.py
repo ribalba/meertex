@@ -454,6 +454,15 @@ def suggestion_and_line_comments(env, browser):
     compose.get_by_role("button", name="Suggest a change").click()
     suggestion = compose.get_by_label("Suggested text")
     expect(suggestion).to_have_value("naïve Forscherin")
+    # The new text typed into the comment box, the suggestion left as it was,
+    # would suggest nothing. The box says so and nothing is added.
+    compose.get_by_label("Comment").fill("naive")
+    compose.get_by_role("button", name="Comment", exact=True).click()
+    expect(compose.locator(".form-error")).to_contain_text("still the text you commented on")
+    expect(suggestion).to_be_focused()
+    with env.api("rita") as c:
+        quotes = [t["quote"] for t in c.get(env.url(f"/reviews/{env.review}")).json()["threads"]]
+        assert "naïve Forscherin" not in quotes, quotes
     suggestion.fill("naive Forscherin")
     compose.get_by_label("Comment").fill("Simpler spelling, please.")
     compose.get_by_role("button", name="Comment", exact=True).click()
@@ -1605,6 +1614,34 @@ def markdown_paper(env, browser):
     assert t["quote"].startswith("method") and t["quote"].endswith("shorter"), t["quote"]
     ctx.close()
     return "a click and a selection in the PDF land in notes.md"
+
+
+@test
+def suggestion_the_text_says_already(env, browser):
+    paper = paper_with(env, f"Same text {env.run}", {"main.tex": PAPER}, members={"rita": "reviewer"})
+    base = f"/api/projects/{paper['id']}"
+    with env.api("rita") as c:
+        # The server refuses a suggestion that is the text it would replace.
+        r = c.post(f"{base}/threads", json={"path": "main.tex", "line_start": 11, "body": "sie", "suggestion": "We conclude."})
+        assert r.status_code == 422 and "same as the text" in r.json()["detail"], r.text
+        t = c.post(f"{base}/threads", json={"path": "main.tex", "line_start": 11, "body": "", "suggestion": "We are done."})
+        t.raise_for_status()
+        t = t.json()
+    # Then somebody writes the suggested text by hand.
+    with env.api("alice") as c:
+        text = c.get(f"{base}/files/main.tex").text
+        c.put(f"{base}/files/main.tex", content=text.replace("We conclude.", "We are done.").encode()).raise_for_status()
+    ctx = env.context(browser, "alice")
+    page = env.page(ctx, "alice")
+    page.goto(f"{env.base}/p/{paper['name']}/reviews")
+    sugg = card(page, t["id"]).locator(".rv-suggestion")
+    expect(sugg).to_contain_text("The text says this already.")
+    expect(sugg.get_by_role("button", name="Apply suggestion")).to_have_count(0)
+    expect(card(page, t["id"]).get_by_role("button", name="Resolve conversation")).to_be_visible()
+    with env.api("alice") as c:
+        r = c.post(f"{base}/threads/{t['id']}/apply")
+        assert r.status_code == 422 and "changes nothing" in r.json()["detail"], r.text
+    ctx.close()
 
 
 # --- main -----------------------------------------------------------------------------------------

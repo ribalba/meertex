@@ -406,6 +406,16 @@ export function commentForm({
         ta.focus();
         return;
       }
+      // A suggestion still holding the text it replaces would change nothing.
+      // Usually the new text went into the comment box above instead. An
+      // edit that keeps the comment's own suggestion is left alone.
+      if (v.suggestion !== null && v.suggestion === prefill && v.suggestion !== suggestion) {
+        error.textContent = "The suggested text is still the text you commented on. Write the new text in the suggestion box, or turn off Suggest a change.";
+        error.hidden = false;
+        sugg.focus();
+        sugg.setSelectionRange(0, sugg.value.length);
+        return;
+      }
       error.hidden = true;
       try {
         await busy(el, () => b.onClick(v, el));
@@ -656,12 +666,13 @@ export function threadCard(thread, env, opts = {}) {
     const t = current;
     const old = t.outdated ? t.quote : t.text;
     const can = threadActions(t, env.perms);
-    const apply = can.apply
+    const same = old === c.suggestion;
+    // A suggestion the text already says has nothing to apply. Resolve instead.
+    const apply = can.apply && !same
       ? h("button", { type: "button", class: "btn btn-sm", title: "Write this text into the live document and resolve the conversation" }, icon("check", { size: 14 }), "Apply suggestion")
       : null;
     apply?.addEventListener("click", () => busy(apply, () => act(
       api.post(url(`/threads/${enc(t.id)}/apply`), { comment_id: c.id }), `Applied the suggestion to ${t.path}.`)));
-    const same = old === c.suggestion;
     return h("div", { class: "rv-suggestion" },
       h("div", { class: "rv-suggestion-head" }, icon("pencil", { size: 14 }), h("span", { class: "flex-1", text: c.suggestion === "" ? "Suggested deletion" : "Suggested change" }), apply),
       same ? h("div", { class: "rv-suggestion-same", text: "The text says this already." })

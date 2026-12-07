@@ -292,7 +292,7 @@ def test_line_based_anchors_and_bad_spans():
             r = make(**bad)
             assert r.status_code == 422, (bad, r.text)
         assert make(start=0, end=0, body="", suggestion=None).status_code == 422  # nothing to say
-        assert make(start=0, end=0, body="", suggestion="").status_code == 201  # an empty suggestion deletes
+        assert make(start=0, end=1, body="", suggestion="").status_code == 201  # an empty suggestion deletes
         assert make(start=0, end=1, path="nope.tex").status_code == 404
         assert make(start=0, end=1, ref="no-such-tag").status_code == 404
         assert make(start=0, end=1, ref="-x").status_code == 422

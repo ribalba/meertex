@@ -703,6 +703,21 @@ def _content(body: str | None, suggestion: str | None) -> str:
     return text
 
 
+SAME_SUGGESTION = (
+    "The suggestion is the same as the text it would replace. "
+    "Write the new text as the suggestion, or leave the suggestion out."
+)
+NOTHING_TO_APPLY = "The text says this already, so the suggestion changes nothing. Resolve the thread instead."
+
+
+def _new_text(suggestion: str | None, text: str) -> None:
+    """Refuse a suggestion that would replace ``text`` with itself. It looks
+    like a change but applying it writes nothing (usually the new text went
+    into the comment's body instead)."""
+    if suggestion is not None and suggestion == text:
+        raise unprocessable(SAME_SUGGESTION)
+
+
 @router.post("/projects/{ref}/threads", status_code=201)
 def create_thread(ref: str, body: ThreadIn, background: BackgroundTasks, db: DB, user: SessionOrTokenUser) -> dict:
     project, _ = resolve_project(db, user, ref, "reviewer")
@@ -715,6 +730,7 @@ def create_thread(ref: str, body: ThreadIn, background: BackgroundTasks, db: DB,
     at = (body.ref or "live").strip()
     commit, base = _base(project, body.path, at)
     start, end = _span(base, body)
+    _new_text(body.suggestion, base[start:end])
     file_id = _file_id(project, commit, body.path, at)
     line_start, line_end = lines_of(base, start, end)
     now = utcnow()
@@ -774,6 +790,8 @@ def reply(
     project, _ = resolve_project(db, user, ref, "reviewer")
     thread = _find_thread(db, project, thread_id)
     text = _content(body.body, body.suggestion)
+    if body.suggestion is not None:
+        _new_text(body.suggestion, Anchorer().locate(thread).text)
     now = utcnow()
     tagged = mentions.mentioned_ids(db, project, text)
     db.add(Comment(id=new_id(), thread_id=thread.id, author_id=user.id, kind="comment", body=text,
@@ -799,6 +817,10 @@ def edit_comment(
         raise unprocessable(f"This is the {comment.kind} event, not a comment. Events cannot be edited.")
     data = body.model_dump(exclude_unset=True)
     text = _content(data.get("body", comment.body), data.get("suggestion", comment.suggestion))
+    # Only a changed suggestion is checked, so an older comment's body can
+    # still be edited after the text came to say what it suggests.
+    if data.get("suggestion") is not None and data["suggestion"] != comment.suggestion:
+        _new_text(data["suggestion"], Anchorer().locate(thread).text)
     before = set(comment.mentions or [])
     comment.body = text
     comment.mentions = mentions.mentioned_ids(db, project, text)
@@ -930,6 +952,8 @@ def apply_suggestion(
             raise unprocessable("The text of this thread is gone, so the suggestion cannot be applied")
         current = ydoc.get_entry(doc, span.file_id)
         assert current is not None and current.text is not None
+        if current.text[span.start : span.end] == suggestion:
+            raise unprocessable(NOTHING_TO_APPLY)
         ydoc.write_text(doc, span.file_id, current.text[: span.start] + suggestion + current.text[span.end :])
     commit = call_live(live.snapshot, project.id)
     diff = word_diff(thread.quote, suggestion, thread.base_line_start, span.line_start)

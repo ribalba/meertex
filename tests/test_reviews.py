@@ -400,6 +400,71 @@ def test_apply_a_suggestion_writes_the_live_document():
         assert r.status_code == 422 and "gone" in r.json()["detail"]
 
 
+def test_a_suggestion_must_change_the_text():
+    """A suggestion that is the text it replaces looks like a change but
+    writes nothing. It is refused when it is made, and a suggestion the text
+    came to say since has nothing to apply (DESIGN §13)."""
+    with running_app() as client:
+        sign_in(client)
+        pid = project_with(client)["id"]
+        # The new word went into the body, the suggestion kept the old one.
+        r = client.post(f"/api/projects/{pid}/threads", json={
+            "path": "main.tex", "start": TEXT.index("Köln"), "end": TEXT.index("Köln") + 4,
+            "body": "Bonn", "suggestion": "Köln"})
+        assert r.status_code == 422 and "same as the text" in r.json()["detail"]
+        assert client.get(f"/api/projects/{pid}/threads").json() == []
+        # An insertion on an empty span is a change, an empty one is not.
+        thread(client, pid, "", body="", suggestion="% ", status=201)
+        thread(client, pid, "", body="", suggestion="", status=422)
+        # A whitespace change is a change.
+        thread(client, pid, "The end.", body="", suggestion="The end. ")
+
+        t = thread(client, pid, "Energie", body="Strom?")
+        url = f"/api/projects/{pid}"
+        tid = t["id"]
+
+        def now() -> dict:
+            return client.get(f"{url}/threads/{tid}").json()
+
+        def reply(suggestion: str):
+            return client.post(f"{url}/threads/{tid}/comments", json={"body": "", "suggestion": suggestion})
+
+        r = client.post(f"{url}/threads/{tid}/comments", json={"body": "Leistung", "suggestion": "Energie"})
+        assert r.status_code == 422 and "same as the text" in r.json()["detail"]
+        # A reply is checked against the text now, not the quote.
+        put(client, pid, "main.tex", TEXT.replace("Energie", "Watt"))
+        assert now()["text"] == "Watt"
+        assert reply("Energie").status_code == 201
+        assert reply("Watt").status_code == 422
+
+        # Editing a comment to suggest the current text is refused. An edit
+        # of the body that keeps the suggestion is fine, even once the text
+        # says it.
+        first = t["comments"][0]["id"]
+        r = client.patch(f"{url}/comments/{first}", json={"suggestion": "Watt"})
+        assert r.status_code == 422 and "same as the text" in r.json()["detail"]
+        kohl = reply("Kohl").json()["comments"][-1]["id"]
+        put(client, pid, "main.tex", TEXT.replace("Energie", "Kohl"))
+        assert now()["text"] == "Kohl"
+        got = client.patch(f"{url}/comments/{kohl}", json={"body": "Or this.", "suggestion": "Kohl"})
+        assert got.status_code == 200, got.text
+        assert got.json()["comments"][-1]["body"] == "Or this."
+
+        # Applying it would write the same text, so it is refused, nothing
+        # is written and the thread stays open.
+        before = live_text(pid)
+        r = client.post(f"{url}/threads/{tid}/apply", json={"comment_id": kohl})
+        assert r.status_code == 422 and "changes nothing" in r.json()["detail"]
+        assert live_text(pid) == before
+        got = now()
+        assert (got["state"], got["resolution"]) == ("open", None)
+        assert [c["kind"] for c in got["comments"]] == ["comment", "comment", "comment"]
+        # The other suggestion still applies.
+        energie = got["comments"][1]["id"]
+        assert client.post(f"{url}/threads/{tid}/apply", json={"comment_id": energie}).status_code == 200
+        assert "die Energie 🔋" in live_text(pid)
+
+
 def test_comments_are_edited_and_deleted_by_their_author():
     with running_app() as client:
         sign_in(client)

@@ -1361,7 +1361,11 @@ request  {id, reviewer: person, requested_by: person, state, note, commit,
   `reopened`, `applied` that the timeline shows between comments. An event's
   `body` is the note given with it, possibly empty.
 - `comment.suggestion` is replacement text for the thread's span, or null.
-  An empty string is a suggestion too, to delete the span.
+  An empty string is a suggestion too, to delete the span. A suggestion must
+  differ from the text it replaces (422 otherwise), because it would look
+  like a change and write nothing. A new thread is checked against its
+  quote, a reply and an edit that changes the suggestion against the
+  thread's text now. An edit that keeps the suggestion is not checked.
 - `mentions` are the members the comment's body (or the event's note) or the
   review's summary @-mentions, in the order they first come (see Mentions).
 - `resolution` is null while the thread is open, and `accepted` is null
@@ -1440,8 +1444,10 @@ to a snapshot instead, and mapped to the live text by diffing.
   span in the live document (a CRDT edit through the room) and resolves with
   the note "Applied the suggestion". Its diff is between `quote` and the
   suggestion. A thread whose text is gone (outdated) cannot take a suggestion
-  (422). **Reopen** sets the state back to open. Each adds an event to the
-  thread's comments (`resolved`, `applied`, `accepted`, `reopened`).
+  (422). Nor can one whose text says the suggestion already (422). The page
+  shows "The text says this already." without an Apply button, and the
+  authors resolve it instead. **Reopen** sets the state back to open. Each
+  adds an event to the thread's comments (`resolved`, `applied`, `accepted`, `reopened`).
 - The stored diff is only git's hunk, without the header. Its `@@` line
   counts from the base's and the current `line_start`, so it shows the
   file's line numbers.
@@ -1632,7 +1638,10 @@ commands are in `cli/meertex/cmd_reviews.py`.
   comment box with an optional suggestion. Its one "Comment" button adds to
   this review when it is yours, to your open review of the same commit when
   you have one, and makes a single comment otherwise. Cancel sits on the
-  left, "Suggest a change" and "Comment" together on the right. Text selected
+  left, "Suggest a change" and "Comment" together on the right. The
+  suggestion box starts with the selected text. Left like that, the box
+  stops the comment and asks for the new text in the suggestion box, because
+  the slip is to type it into the comment box instead. Text selected
   in the PDF is marked
   in the source, next to a "Comment" button for it: SyncTeX names the lines of
   the selection's start and end, and the passage is looked for there as a

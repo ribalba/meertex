@@ -200,6 +200,8 @@ What the tests cover:
   to a plain "Start a review", which gives her the same review on the same
   state. She comments on a selection with umlauts and an emoji, suggests a
   change, and comments on a line and a range of lines from their numbers.
+  A suggestion left as the text it replaces, with the new text typed into
+  the comment box, is stopped with a message and adds nothing.
   Every comment box says that everybody sees it and has one "Comment" button,
   Cancel on the left. The editor sees each comment
   at once, on the Reviews tab and on the review, with no submit step.
@@ -208,6 +210,8 @@ What the tests cover:
   and reopens the other, and edits a comment.
 - A viewer cannot comment. A thread whose text was deleted shows as outdated,
   and `/reviews#thread-<id>` marks it.
+- A suggestion that the text came to say by hand shows "The text says this
+  already." without an Apply button, and the API refuses to apply it.
 - Back and Forward between Conversation, Files and Changes, and every page at
   390 pixels without a horizontal scroll.
 - The Files view fills the window below the review's header, its source
