@@ -717,12 +717,11 @@ def slim_view(env, browser):
     bar = page.locator(".slim-bar")
     split = page.locator(".rv-files-split")
     expect(bar).to_be_hidden()
-    # The button in the app's header swaps the headers for one slim bar, and
-    # the footer goes.
+    # The button in the app's header swaps the headers for one slim bar.
     toggle = header.get_by_role("button", name="Slim view")
     expect(toggle).to_have_attribute("aria-pressed", "false")
     toggle.click()
-    for gone in (".app-header", ".app-footer", ".repo-head", ".rv-files-head"):
+    for gone in (".app-header", ".repo-head", ".rv-files-head"):
         expect(page.locator(gone)).to_be_hidden()
     expect(bar).to_be_visible()
     expect(bar).to_contain_text(env.paper["name"])
@@ -749,7 +748,7 @@ def slim_view(env, browser):
         bar.get_by_role("link", name=tab).click()
         expect(bar.get_by_role("link", name=tab)).to_have_attribute("aria-current", "page")
         expect(bar).to_be_visible()
-        for gone in (".app-header", ".app-footer", ".repo-head"):
+        for gone in (".app-header", ".repo-head"):
             expect(page.locator(gone)).to_be_hidden()
         env.shot(page, f"{tab.lower()}-slim-1024")
     # A page that is not a paper's keeps its headers.
@@ -759,7 +758,7 @@ def slim_view(env, browser):
     # The editor has it too, with the paper's tabs as icons.
     open_editor(env, page)
     expect(bar).to_be_visible()
-    for gone in (".app-header", ".app-footer", ".repo-head"):
+    for gone in (".app-header", ".repo-head"):
         expect(page.locator(gone)).to_be_hidden()
     expect(bar).to_contain_text(env.paper["name"])
     expect(bar.get_by_role("link", name="Editor")).to_have_attribute("aria-current", "page")

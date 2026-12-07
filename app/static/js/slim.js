@@ -1,8 +1,8 @@
 // The slim view of a paper's pages (docs/DESIGN.md, The browser editor). One
-// bar takes the place of the app's header and the paper's tabs, and the
-// footer goes. On the pages that fill the window, the editor and a review's
-// Files view, the page's own header goes too. For small screens, where those
-// take a large part of the height.
+// bar takes the place of the app's header and the paper's tabs. On the pages
+// that fill the window, the editor and a review's Files view, the page's own
+// header goes too. For small screens, where those take a large part of the
+// height.
 //
 //   const slim = slimBar({ crumbs, tabs, label, compact })
 //     crumbs   [{text, href}] after the logo, the last one without href
@@ -54,9 +54,9 @@ export function slimBar(options) {
     buttons.push(b);
     return b;
   };
-  const inHeader = button({ class: "btn btn-sm slim-toggle", title: "Slim view: one slim bar instead of the headers, and no footer" },
+  const inHeader = button({ class: "btn btn-sm slim-toggle", title: "Slim view: one slim bar instead of the headers" },
     icon("fold"), h("span", { class: "hide-sm", text: "Slim view" }));
-  const inBar = button({ class: "btn-octicon slim-toggle", "aria-label": "Slim view", title: "Show the full header and the footer again" },
+  const inBar = button({ class: "btn-octicon slim-toggle", "aria-label": "Slim view", title: "Show the full header again" },
     icon("unfold"));
 
   const crumbNav = h("nav", { class: "slim-crumbs", "aria-label": "Breadcrumb" });

@@ -223,16 +223,6 @@ img.avatar { object-fit: cover; background: var(--bg-subtle); }
   border-radius: 50%;
 }
 
-.app-footer {
-  margin-top: 40px;
-  padding: 24px 0 40px;
-  border-top: 1px solid var(--border-muted);
-  color: var(--fg-muted);
-  font-size: 12px;
-}
-.app-footer .container { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.app-footer img { width: 20px; height: 20px; }
-
 .boot {
   display: flex; align-items: center; justify-content: center; gap: 12px;
   padding: 80px 16px; color: var(--fg-muted);
@@ -729,7 +719,7 @@ dialog.dialog::backdrop { background: #1f232866; }
 
 /* --- Page layouts -------------------------------------------------------- */
 
-.page { padding-top: 24px; }
+.page { padding-top: 24px; padding-bottom: 40px; }
 .page-head {
   display: flex;
   align-items: center;
@@ -1904,17 +1894,12 @@ textarea.rv-textarea { min-height: 72px; }
    above the source and the page scrolls. */
 .rv-files-head { padding-top: 24px; border-bottom: 1px solid var(--border); }
 .rv-files-head .rv-tabnav { margin-bottom: -1px; border-bottom: 0; }
-/* The footer would hang below the window, and the page would scroll by it.
-   Then selecting text could scroll the page, and the PDF with it. */
-@media (min-width: 768px) {
-  body:has(.rv-files-page) .app-footer { display: none; }
-}
 /* The slim view (slim.js) of a paper's tabs: the app's header, the paper's
-   tabs and, on a review's Files view, its header give way to one slim bar,
-   and the footer goes. For small screens. Only while a bar is on the page,
-   so the pages without one keep their headers. */
+   tabs and, on a review's Files view, its header give way to one slim bar.
+   For small screens. Only while a bar is on the page, so the pages without
+   one keep their headers. */
 .slim-bar { display: none; }
-body.is-slim:has(.slim-bar) :is(.app-header, .app-footer, .repo-head, .rv-files-head) { display: none; }
+body.is-slim:has(.slim-bar) :is(.app-header, .repo-head, .rv-files-head) { display: none; }
 body.is-slim .slim-bar {
   display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 12px;
   font-size: 13px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);

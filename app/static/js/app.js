@@ -16,6 +16,10 @@ import * as project from "./pages/project.js";
 import * as timeline from "./pages/timeline.js";
 import * as join from "./pages/join.js";
 
+// The last line of the account menu. The menu draws its items when it opens,
+// so main() fills this node in once /api/version answers.
+const versionLine = h("div", { class: "dropdown-text", text: "meertex" });
+
 function renderHeader() {
   const me = session.me;
   const actions = clear(document.getElementById("header-actions"));
@@ -44,6 +48,8 @@ function renderHeader() {
       ...(me.instance_admin ? ["divider", { text: "Instance dashboard", icon: "graph", href: "/admin" }] : []),
       "divider",
       { text: "Sign out", icon: "sign-out", onClick: signOut },
+      "divider",
+      { node: versionLine },
     ],
   });
 
@@ -99,7 +105,7 @@ async function boot() {
   // Only the menu's avatar, so the page's own header actions stay.
   onMeChanged((me) => document.querySelector("#header-actions .avatar-btn > .avatar")?.replaceWith(avatar(me, 32)));
   api.get("/api/version").then((v) => {
-    document.getElementById("app-version").textContent = v?.version || "";
+    if (v?.version) versionLine.textContent = `meertex ${v.version}`;
   }).catch(() => {});
 
   route(/^\/$/, home.render);

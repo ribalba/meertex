@@ -834,7 +834,7 @@ sync client's, and other people's cursors show with their names (awareness).
   `If-None-Match: *`.
 - The **slim view** (`app/static/js/slim.js`), for small screens, on every
   tab of a paper. A "Slim view" button in the app's header swaps the app's
-  header and the paper's tabs for one bar of 40 pixels and hides the footer.
+  header and the paper's tabs for one bar of 40 pixels.
   The bar holds the paper and its tabs as icons. On a review's Files view it
   holds the paper, the review and its three views instead, and the review's
   header goes too. The bar ends in the same button, which turns it off. The
@@ -1640,8 +1640,8 @@ commands are in `cli/meertex/cmd_reviews.py`.
   differently. When the two ends name different files, which SyncTeX does at
   the edge of a column, the passage is looked for in both and the longest
   find wins. Selecting, clicking and double-clicking in the PDF scroll only
-  the source. The PDF and the page stay where they are, and the view has no
-  footer, so the page itself never scrolls. It has the slim view (see The
+  the source. The PDF and the page stay where they are, so the page itself
+  never scrolls. It has the slim view (see The
   browser editor), whose bar holds the paper, the review and its three
   views. *Changes since this review*: the word diff
   to `live` and the latexdiff PDF. Your own open review says on its
