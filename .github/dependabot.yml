@@ -67,8 +67,8 @@ updates:
 
   # The browser editor's bundle. A pull request here changes package.json and
   # the lock only. The server serves the committed
-  # app/static/vendor/editor/editor.js, so run `make editor` on the branch and
-  # commit the new bundle before merging, or nothing changes for the browser.
+  # app/static/vendor/editor/editor.js, so the new bundle has to be committed
+  # too. editor-bundle.yml rebuilds and commits it on the branch.
   - package-ecosystem: "npm"
     directory: "/tools/editor"
     schedule:

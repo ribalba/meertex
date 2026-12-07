@@ -13,6 +13,7 @@
 # `editor` builds the editor bundle again from tools/editor and fails when it
 # differs from the committed one, so an update of the editor's packages cannot
 # be merged without `make editor`. The build is reproducible byte for byte.
+# On Dependabot's pull requests editor-bundle.yml does that.
 
 name: Tests
 

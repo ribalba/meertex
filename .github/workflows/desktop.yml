@@ -63,6 +63,11 @@ jobs:
           - os: windows-2025
             args: --win nsis --x64
     runs-on: ${{ matrix.os }}
+    # GitHub is often short of macOS runners and drops a queued job after
+    # 15 minutes ("not acquired by Runner"). On a pull request that must not
+    # make the whole run fail. The Linux and Windows builds still show whether
+    # an update breaks the app. On main the release needs all three builds.
+    continue-on-error: ${{ github.event_name == 'pull_request' && startsWith(matrix.os, 'macos') }}
     defaults:
       run:
         shell: bash

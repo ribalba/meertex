@@ -1,0 +1,117 @@
+# Rebuilds the editor bundle on Dependabot's pull requests for tools/editor
+# and commits it to the pull request's branch. Dependabot only changes
+# package.json and the lock, so without this the `editor` job in tests.yml
+# fails on every one of them until someone runs `make editor` by hand.
+#
+# Two jobs, so that the new packages never run with a token that can write.
+# `build` runs npm ci and the build with a read-only token and hands the
+# changed bundle on as a patch. `commit` runs no npm at all. It applies the
+# patch to app/static/vendor/editor only, commits and pushes.
+#
+# A push with the workflow's own token starts no workflow, so `commit` starts
+# tests.yml on the branch through workflow_dispatch, the one event that token
+# may trigger. Its checks show on the pull request's new commit.
+#
+# After this commit Dependabot no longer rebases the pull request by itself,
+# because the branch has a commit that is not its own. "@dependabot recreate"
+# in a comment starts it over, and this workflow then runs again.
+
+name: Editor bundle
+
+on:
+  pull_request:
+    paths:
+      - "tools/editor/package.json"
+      - "tools/editor/package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editor-bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/editor/package-lock.json
+      - name: Build the editor bundle
+        working-directory: tools/editor
+        run: npm ci && node build.mjs
+      - name: Compare it with the committed one
+        id: diff
+        run: |
+          git diff --binary -- app/static/vendor/editor > "$RUNNER_TEMP/bundle.patch"
+          if [ -s "$RUNNER_TEMP/bundle.patch" ]; then
+            git diff --stat -- app/static/vendor/editor
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The committed bundle is up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          name: bundle-patch
+          path: ${{ runner.temp }}/bundle.patch
+          retention-days: 1
+
+  commit:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      # The branch moved since the build (Dependabot rebased it). The run for
+      # the new head does the work.
+      - name: Check the branch is where the build was
+        id: head
+        env:
+          BUILT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" = "$BUILT" ]; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The branch moved on. The run for its new head rebuilds it."
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.head.outputs.same == 'true'
+        with:
+          name: bundle-patch
+          path: ${{ runner.temp }}
+      - name: Commit the bundle
+        if: steps.head.outputs.same == 'true'
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git apply --include='app/static/vendor/editor/*' "$RUNNER_TEMP/bundle.patch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/static/vendor/editor
+          git commit -m "Rebuild editor bundle for the dependency bump"
+          git push origin "HEAD:$BRANCH"
+      - name: Run the tests on the new commit
+        if: steps.head.outputs.same == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: gh workflow run tests.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
