@@ -3,14 +3,6 @@
 # project's history is a git repository (docs/DESIGN.md §9).
 FROM python:3.15-slim
 
-ARG MEERTEX_VERSION=0.0.0
-
-LABEL org.opencontainers.image.title="meertex-server" \
-      org.opencontainers.image.description="meertex: write LaTeX papers locally, synced live, with deadlines and versions." \
-      org.opencontainers.image.source="https://github.com/ribalba/meertex" \
-      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
-      org.opencontainers.image.version="${MEERTEX_VERSION}"
-
 # Project histories and blobs live under /data, which compose mounts a named
 # volume over. The database holds everything else, so /data plus the database
 # volume is the whole install.
@@ -18,15 +10,29 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATA_DIR=/data
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends git \
+# The .deb files are cached between builds. They need a directory of their own,
+# because the base image empties apt's default one after every install.
+RUN --mount=type=cache,target=/var/cache/debs,sharing=locked \
+    apt-get update \
+ && apt-get -o Dir::Cache::archives=/var/cache/debs install -y --no-install-recommends git \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
 # Dependencies first, so a source edit does not re-resolve the world.
 COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# The cache mount keeps downloaded packages between builds and out of the image.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
+
+# Below the dependency steps, because a new version number invalidates every
+# RUN that follows its ARG.
+ARG MEERTEX_VERSION=0.0.0
+LABEL org.opencontainers.image.title="meertex-server" \
+      org.opencontainers.image.description="meertex: write LaTeX papers locally, synced live, with deadlines and versions." \
+      org.opencontainers.image.source="https://github.com/ribalba/meertex" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.version="${MEERTEX_VERSION}"
 
 COPY app /app/app
 COPY VERSION /app/VERSION

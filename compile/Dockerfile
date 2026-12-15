@@ -8,18 +8,11 @@
 # is added below (about 170 MB).
 FROM texlive/texlive:TL2025-historic@sha256:3d914d7a71f700f1f77a6f4a4b357f05254218befd0e2c3fed14e872475f63c5
 
-ARG MEERTEX_VERSION=0.0.0
 # pandoc turns a Markdown main file into LaTeX (docs/DESIGN.md §14,
 # Markdown). Its static release build, pinned by version and checksum. The
 # tests in CI use the same one (.github/workflows/tests.yml).
 ARG PANDOC_VERSION=3.13
 ARG TARGETARCH
-
-LABEL org.opencontainers.image.title="meertex-compile" \
-      org.opencontainers.image.description="Compiles the LaTeX and Markdown projects of meertex with TeX Live 2025 and pandoc, without shell escape." \
-      org.opencontainers.image.source="https://github.com/ribalba/meertex" \
-      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
-      org.opencontainers.image.version="${MEERTEX_VERSION}"
 
 # HOME is the service's own, on the tmpfs that compose mounts at /tmp, because
 # the root file system is read-only. A job never sees it. Each one gets a
@@ -59,6 +52,15 @@ RUN set -eu; \
 RUN fmtutil-sys --byfmt xelatex > /tmp/fmtutil.log 2>&1 || { cat /tmp/fmtutil.log; exit 1; }; \
     rm /tmp/fmtutil.log; \
     kpsewhich -engine=xetex xelatex.fmt
+
+# Below the dependency steps, because a new version number invalidates every
+# RUN that follows its ARG.
+ARG MEERTEX_VERSION=0.0.0
+LABEL org.opencontainers.image.title="meertex-compile" \
+      org.opencontainers.image.description="Compiles the LaTeX and Markdown projects of meertex with TeX Live 2025 and pandoc, without shell escape." \
+      org.opencontainers.image.source="https://github.com/ribalba/meertex" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.version="${MEERTEX_VERSION}"
 
 COPY service.py sandbox.py markdown.lua /srv/compile/
 
