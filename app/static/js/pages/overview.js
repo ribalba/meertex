@@ -379,7 +379,7 @@ function remindersSection(p) {
 function peopleSection(p, ctx) {
   const members = p.members || [];
   return h("div", { class: "sidebar-section" },
-    h("h2", {}, ctx.canEdit ? h("a", { href: `${ctx.base}/settings/access` }, "People") : "People", counter(members.length)),
+    h("h2", {}, h("a", { href: `${ctx.base}/settings/access` }, "People"), counter(members.length)),
     h("ul", { class: "people-list" }, members.map((m) => h("li", {},
       avatar(m, 32),
       h("div", { class: "flex-1", style: { minWidth: "0" } },

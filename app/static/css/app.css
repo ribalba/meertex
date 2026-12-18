@@ -1599,6 +1599,13 @@ code.cmd {
 .login-box .code-input { font-family: var(--mono); font-size: 20px; letter-spacing: 6px; text-transform: uppercase; text-align: center; height: 44px; }
 .login-lede { color: var(--fg-muted); margin-bottom: 16px; }
 .login-alt { margin-top: 16px; padding: 16px; text-align: center; border: 1px solid var(--border); border-radius: var(--radius); }
+/* An invite's page: taking it with another account (app/routers/auth.py). */
+.login-other { text-align: left; }
+.login-other summary { color: var(--accent); cursor: pointer; text-align: center; }
+.login-other form { margin-top: 12px; }
+.login-other .form-control { width: 100%; margin-bottom: 12px; }
+.login-wrap p, .login-wrap .btn { overflow-wrap: anywhere; }
+.login-wrap .btn { height: auto; min-height: 32px; padding-top: 5px; padding-bottom: 5px; white-space: normal; }
 .login-links { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 12px; }
 .login-footer { margin-top: 32px; text-align: center; font-size: 12px; color: var(--fg-muted); }
 .login-message:empty { display: none; }

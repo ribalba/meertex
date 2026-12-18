@@ -17,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     LargeBinary,
@@ -100,8 +101,8 @@ class User(Base):
 
 class LoginToken(Base):
     """Magic link token emailed to a user, reusable until it expires (so mail
-    scanners that prefetch the link do not burn it). An invite's token has no
-    ``expires_at`` and never expires."""
+    scanners that prefetch the link do not burn it). The token of an invite or
+    of an access move has no ``expires_at`` and never expires."""
 
     __tablename__ = "login_tokens"
 
@@ -276,6 +277,30 @@ class ProjectShare(Base):
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     # Who made the link. A person who joins with it counts as invited by them.
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+
+class AccessMove(Base):
+    """A person's access to a project that waits to move to another account
+    (DESIGN §2, Moving access to another account). One per membership, and it
+    goes with the membership. ``token`` is the sign-in link mailed to the other
+    account, and confirming there moves the access (app/moves.py)."""
+
+    __tablename__ = "access_moves"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "user_id"], ["memberships.project_id", "memberships.user_id"], ondelete="CASCADE"
+        ),
+    )
+
+    project_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # Who has the access now.
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    token: Mapped[str] = mapped_column(
+        ForeignKey("login_tokens.token", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    # The other account's email. It may not have an account yet.
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 
 

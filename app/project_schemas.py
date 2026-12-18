@@ -143,6 +143,12 @@ class MemberPatch(BaseModel):
     role: GrantableRole
 
 
+class MoveIn(BaseModel):
+    """POST /api/projects/{ref}/move (§2, Moving access to another account)."""
+
+    email: EmailStr
+
+
 class ProjectShareIn(BaseModel):
     """POST and PATCH /api/projects/{ref}/share (§2, Sharing a paper with a link)."""
 

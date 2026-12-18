@@ -12,6 +12,7 @@ from sqlalchemy.orm import object_session
 from . import lifecycle, when
 from .config import get_settings
 from .models import (
+    AccessMove,
     Compile,
     Folder,
     Membership,
@@ -178,6 +179,10 @@ def member_dict(m: Membership, user: User) -> dict:
         "role": m.role,
         "added_at": iso(m.added_at),
     }
+
+
+def access_move_dict(move: AccessMove) -> dict:
+    return {"email": move.email, "created_at": iso(move.created_at)}
 
 
 def project_share_dict(share: ProjectShare, by: User | None) -> dict:

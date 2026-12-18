@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import DateTime, cast, func, select, text
+from sqlalchemy import DateTime, cast, func, or_, select, text
 
 from .. import when
 from ..config import get_settings
@@ -119,7 +119,7 @@ def _accounts(db: DB) -> list[dict]:
     inviter = (
         db.query(Membership.user_id, User)
         .join(User, User.id == Membership.added_by)
-        .filter(Membership.role != "owner")
+        .filter(or_(Membership.role != "owner", Membership.added_by != Membership.user_id))
         .order_by(Membership.user_id, Membership.added_at)
         .distinct(Membership.user_id)
         .all()
@@ -163,6 +163,13 @@ def instance(db: DB, admin: InstanceAdmin, period: Literal["30d", "90d", "12m"] 
 
     signed_in = db.query(func.count(User.id)).filter(User.first_sign_in_at.is_not(None)).scalar()
     accounts_total = db.query(func.count(User.id)).filter(User.email.not_in(PEOPLE)).scalar()
+    # An invited account whose access moved to another one waits for nothing.
+    waiting = (
+        db.query(func.count(User.id))
+        .filter(User.first_sign_in_at.is_(None), User.email.not_in(PEOPLE),
+                User.id.in_(select(Membership.user_id)))
+        .scalar()
+    )
     real = Project.example.is_(False)
     papers_total = db.query(func.count(Project.id)).filter(real).scalar()
 
@@ -210,7 +217,7 @@ def instance(db: DB, admin: InstanceAdmin, period: Literal["30d", "90d", "12m"] 
         "totals": {
             "accounts": accounts_total,
             "signed_in": signed_in,
-            "waiting": accounts_total - signed_in,
+            "waiting": waiting,
             "papers": papers_total,
             "accepted": db.query(func.count(Project.id)).filter(real, Project.outcome == "accepted").scalar(),
             "planned": db.query(func.count(Project.id)).filter(real, Project.planned.is_(True)).scalar(),

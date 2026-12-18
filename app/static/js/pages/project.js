@@ -33,6 +33,12 @@ const TABS = [
   { key: "settings", text: "Settings", icon: "gear", path: "/settings" },
 ];
 
+// Reviewers and viewers only have the Access page of the settings, with who
+// is on the paper and the way to move their own access.
+function tabsFor(editable) {
+  return editable ? TABS : TABS.map((t) => (t.key === "settings" ? { ...t, path: "/settings/access" } : t));
+}
+
 function tabFor(sub) {
   const first = sub[0] || "";
   if (first === "files") return "files";
@@ -82,7 +88,7 @@ export async function render(ctx) {
   }
 
   const editable = canEdit(project);
-  if (tab === "settings" && !editable) {
+  if (tab === "settings" && !editable && sub[1] !== "access") {
     const err = new Error("Only the owner and editors can change a paper's settings.");
     err.status = 404;
     throw err;
@@ -106,7 +112,7 @@ export async function render(ctx) {
   // its bar. A tab can put its own crumbs and views there (tabCtx.slim.set).
   const slim = slimBar({
     crumbs: [{ text: project.name, href: base }],
-    tabs: TABS.filter((t) => t.key !== "settings" || editable)
+    tabs: tabsFor(editable)
       .map((t) => ({ text: t.text, icon: t.icon, href: base + t.path, current: t.key === tab })),
     label: "Paper",
     compact: true,
@@ -175,7 +181,7 @@ function setHeader(p) {
 }
 
 function repoHead(p, active, ctx) {
-  const tabs = TABS.filter((t) => t.key !== "settings" || ctx.canEdit).map((t) => {
+  const tabs = tabsFor(ctx.canEdit).map((t) => {
     let count = null;
     if (t.key === "files" && typeof p.file_count === "number") count = counter(p.file_count);
     if (t.key === "versions") count = counter((p.versions || []).length);

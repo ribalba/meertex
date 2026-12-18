@@ -105,6 +105,46 @@ def send_invite(to: str, inviter: str, project_title: str, role: str, link: str)
         {link}
 
         You can also sign in at {settings.base_url} with this email address.
+        If you use {APP_NAME} with another address, open the link and enter it there.
+        """,
+    )
+
+
+def send_access_move(to: str, who: str, project_title: str, role: str, link: str) -> None:
+    """Someone moves their access to a project to the account ``to`` (DESIGN
+    §2, Moving access to another account). The link asks before it does."""
+    send_email(
+        to,
+        f"Move {project_title} to this account",
+        f"""
+        Hi,
+
+        {who} wants to move their access to the paper "{project_title}" to this email address. You become {role}, and the old account no longer has access.
+
+        Confirm it here (the link also signs you in):
+
+        {link}
+
+        Nothing changes until you do. If you don't know what this is about, you can ignore this email.
+        """,
+    )
+
+
+def send_access_moved(to: str, who: str, project_title: str, new: str, role: str, link: str) -> None:
+    """Tells the owner that a member's access is on another account now
+    (DESIGN §2, Moving access to another account). ``link`` is the paper's
+    Access page."""
+    send_email(
+        to,
+        f"{who} moved their access to {project_title}",
+        f"""
+        Hi,
+
+        {who} moved their access to your paper "{project_title}" to another account. {new} is {role} now, and the old account no longer has access.
+
+        If that is not right, you can change the role or remove the account here:
+
+        {link}
         """,
     )
 

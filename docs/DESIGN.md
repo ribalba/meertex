@@ -61,7 +61,8 @@ paper, with a "Sign in" button. Only the button's POST signs in. Mail
 scanners such as Microsoft's Safe Links open every link in a mail but do
 not submit forms, so they no longer get a session or count as the
 person's first sign-in. The page changes nothing and can be opened any
-number of times.
+number of times. An invite's page also lets the person take the paper with
+another account (Moving access to another account below).
 
 The desktop app (`electron/`) asks with `client: "desktop"`. Its mail then
 carries a `meertex://login?token=` link instead of the web one. The app
@@ -158,6 +159,47 @@ Access shows every member a link to the paper by its id
 (`<BASE_URL>/p/<id>`), with a copy button, to send in a chat or a mail. A
 name is only unique among one person's papers, so the id is what works for
 everyone. For anybody else it is 404 like any paper they are not on.
+
+### Moving access to another account
+
+An invite often goes to a different address than the one the person uses on
+meertex. A person can therefore move their access to a paper, with the role
+they have, to another account. The owner moves the paper itself that way,
+because the other account becomes its owner.
+
+A move needs proof of both accounts, and nothing changes before that. A
+mistyped address therefore costs nobody their paper.
+
+- **In Settings, Access** every member has "Move your access to another
+  account". Reviewers and viewers have no other settings page. It mails a
+  link to the typed address. Opening the link shows who moves what, and
+  "Move it and sign in" does it. Until then the page shows the address it
+  waits for and "Cancel the move", which kills the link.
+- **On an invite's page** (Accounts above) "Use a different email" does the
+  same for the invited account, without signing in to it. A browser that is
+  signed in to another account gets a "Use <email>" button as well, which
+  moves the invite at once, because both accounts are proven. Sign-in links
+  that a person asked for do not offer this.
+- A waiting move is in `access_moves {project_id, user_id, token, email,
+  created_at}`, one per person and paper. `token` is the mailed sign-in
+  link's. Like an invite's it never expires. A new move replaces the one
+  before, and a member who is removed takes theirs along. An account can
+  start `LOGIN_RATE_MAX` moves per `LOGIN_RATE_WINDOW_MINUTES`.
+- The old account is off the paper afterwards and its sync connections
+  close. If the new one is on the paper already, the higher of the two roles
+  counts. Otherwise the paper lands at the new account's top level, with the
+  star and the reminder mute it had. An owner's paper whose name the new
+  account uses already gets the next free one (`green-2`).
+- An open review request moves along. Reviews, comments and versions stay
+  with the account that made them.
+- The owner gets a mail once a member's access has moved, with the old and
+  the new account, the role and a link to Settings, Access. There is none
+  when the owner moves the paper or takes the access of another account,
+  because they did it themselves.
+- Whoever invited the old account counts as the one who invited the new one.
+  An owner's move counts as an invite by the old account.
+- The old invite link then opens the paper in a browser that is signed in to
+  an account on it. In any other it says that the access is gone.
 
 ## 3. Folders and the project list
 
@@ -1130,6 +1172,13 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
 - `GET /api/people` returns `[{user_id, email, name, papers}]`, everyone who
   shares a paper with you, those on the most papers with you first. "Add
   someone" suggests their emails.
+- `GET /api/projects/{ref}/move` returns `{email, created_at}`, your own
+  move that waits for the other account (§2, Moving access to another
+  account), or null.
+- `POST /api/projects/{ref}/move {email}` mails that address the link that
+  moves your access there, and returns 201 with the same object. Any member.
+  Your own address is 422.
+- `DELETE /api/projects/{ref}/move` cancels it.
 - `GET /api/projects/{ref}/share` returns `{token, url, role, created_by:
   {email, name} | null, created_at}` or null. Editor and owner.
 - `POST /api/projects/{ref}/share {role?}` makes a new link and returns
@@ -2603,8 +2652,8 @@ to this one, all in UTC. It returns
 ```
 
 - `totals` and `storage` are the instance now. `waiting` are invited
-  accounts that never signed in (§2, Accounts). `storage` is the database's
-  size and everything under `DATA_DIR`.
+  accounts that are on a paper and never signed in (§2, Accounts). `storage`
+  is the database's size and everything under `DATA_DIR`.
 - `series` has one number per bucket. `active` counts each account once per
   bucket. `accounts` are first sign-ins, `snapshots` the commits of every
   project's history (§9), `compiles` leaves out `unavailable`, `comments`

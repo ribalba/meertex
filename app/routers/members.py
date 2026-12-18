@@ -1,5 +1,5 @@
-"""Who is on a project, inviting coauthors, and sharing a project with a link
-(DESIGN §2, §11).
+"""Who is on a project, inviting coauthors, moving your access to another
+account, and sharing a project with a link (DESIGN §2, §11).
 
 An invite works for an email that has no account yet: the account is made on
 the spot, so the membership exists before the person ever signs in, and the
@@ -14,13 +14,13 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 
-from .. import live, serialize
+from .. import live, moves, serialize
 from ..access import resolve_project
 from ..config import get_settings
 from ..database import DB
 from ..emailer import send_invite
-from ..models import Membership, Project, ProjectShare, User, utcnow
-from ..project_schemas import MemberIn, MemberPatch, ProjectShareIn
+from ..models import AccessMove, Membership, Project, ProjectShare, User, utcnow
+from ..project_schemas import MemberIn, MemberPatch, MoveIn, ProjectShareIn
 from ..security import (
     SessionOrTokenUser,
     create_login_token,
@@ -132,6 +132,34 @@ def remove_member(ref: str, user_id: str, db: DB, user: SessionOrTokenUser) -> d
     db.delete(target)
     db.commit()
     live.member_left(project.id, person.email)
+    return {"ok": True}
+
+
+# --- Moving your access to another account ---------------------------------------------
+
+
+@router.get("/projects/{ref}/move")
+def get_move(ref: str, db: DB, user: SessionOrTokenUser) -> dict | None:
+    """Your move that waits for the other account, or null."""
+    project, _ = resolve_project(db, user, ref)
+    move = db.get(AccessMove, (project.id, user.id))
+    return serialize.access_move_dict(move) if move else None
+
+
+@router.post("/projects/{ref}/move", status_code=201)
+def start_move(ref: str, body: MoveIn, db: DB, user: SessionOrTokenUser) -> dict:
+    """Mail the other account a link that moves your access there. Any member
+    may, with the role they have. Nothing changes before it is confirmed."""
+    project, _ = resolve_project(db, user, ref)
+    return serialize.access_move_dict(moves.start(db, project, user, body.email))
+
+
+@router.delete("/projects/{ref}/move")
+def cancel_move(ref: str, db: DB, user: SessionOrTokenUser) -> dict:
+    """Keep your access. The mailed link stops working."""
+    project, _ = resolve_project(db, user, ref)
+    moves.cancel(db, project.id, user.id)
+    db.commit()
     return {"ok": True}
 
 

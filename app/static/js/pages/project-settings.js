@@ -1,11 +1,13 @@
 // The Settings tab, like a GitHub repository's settings: a menu on the left,
 // General (details, outcome, labels, rename, archive, delete), Access
-// (members) and Resubmit (fork to another venue).
+// (members, and moving your own access to another account) and Resubmit (fork
+// to another venue). Reviewers and viewers only have Access.
 
 import { api, enc, projectUrl } from "../api.js";
 import { h, append, clear, debounce, nextId, plural } from "../dom.js";
 import { icon } from "../icons.js";
 import { navigate } from "../router.js";
+import { session } from "../session.js";
 import { dateList } from "../dates.js";
 import { labelEditor, venueFields, VENUE_KEYS } from "../forms.js";
 import { timeAgo } from "../time.js";
@@ -31,7 +33,7 @@ export async function render(ctx) {
   setTitle(`${known.text} settings`, ctx.project.name);
 
   const menu = h("nav", { class: "side-menu", "aria-label": "Settings" },
-    SECTIONS.map((s) => h("a", {
+    SECTIONS.filter((s) => ctx.canEdit || s.key === "access").map((s) => h("a", {
       href: `${ctx.base}/settings${s.key ? `/${s.key}` : ""}`,
       "aria-current": s.key === section ? "page" : null,
     }, icon(s.icon), s.text)));
@@ -263,10 +265,11 @@ async function access(ctx, out) {
   const p = ctx.project;
   // People from the user's other papers are suggested in "Add someone". The
   // page works without them.
-  const [members, people, share] = await Promise.all([
+  const [members, people, share, move] = await Promise.all([
     api.get(projectUrl(ctx.ref, "/members")),
     ctx.canEdit ? api.get("/api/people").catch(() => []) : [],
     ctx.canEdit ? api.get(projectUrl(ctx.ref, "/share")) : null,
+    api.get(projectUrl(ctx.ref, "/move")),
   ]);
   if (!ctx.alive()) return;
   const order = { owner: 0, editor: 1, reviewer: 2, viewer: 3 };
@@ -358,6 +361,7 @@ async function access(ctx, out) {
     memberLink(p),
     ctx.canEdit ? invite : null,
     ctx.canEdit ? shareLink(ctx, share) : null,
+    moveAccess(ctx, move),
     h("div", { class: "mt-4" },
       h("h3", { class: "mb-2", style: { fontSize: "14px" }, text: "Roles" }),
       h("ul", { class: "text-small color-muted", style: { paddingLeft: "20px", margin: "0" } },
@@ -451,6 +455,67 @@ function shareLink(ctx, initial) {
     }
     clear(box).append(
       h("div", { class: "box-header box-header-sm" }, h("h3", { class: "box-title", text: "Share with a link" })),
+      body);
+  }
+  paint();
+  return box;
+}
+
+// Moving your own access to another account (DESIGN §2, Moving access to
+// another account). The other account confirms with a mailed link, and until
+// then the box shows what it waits for.
+function moveAccess(ctx, initial) {
+  let move = initial;
+  const p = ctx.project;
+  const url = projectUrl(ctx.ref, "/move");
+  const box = h("div", { class: "box mt-4" });
+
+  function paint() {
+    const body = h("div", { class: "box-body" });
+    if (move) {
+      const cancel = h("button", { type: "button", class: "btn", text: "Cancel the move" });
+      cancel.addEventListener("click", async () => {
+        try {
+          await busy(cancel, () => api.del(url));
+          move = null;
+          flash("Cancelled. You keep your access.", "success");
+        } catch (err) {
+          flashError(err);
+        }
+        paint();
+      });
+      body.append(
+        h("p", { class: "mt-0" }, "Waiting for ", h("strong", { text: move.email }), " to confirm. The link was mailed ",
+          timeAgo(move.created_at), ". You keep your access until then."),
+        cancel);
+    } else {
+      const email = textInput({ type: "email", placeholder: "you@example.com", autocomplete: "off", required: true, "aria-label": "Email of the other account" });
+      const start = h("button", { type: "submit", class: "btn", text: "Move my access" });
+      const form = h("form", { novalidate: true },
+        h("p", { class: "mt-0" }, `The other account becomes ${p.role} of this paper, and ${session.me?.email || "this account"} no longer has access.`,
+          ctx.isOwner ? " The paper is theirs from then on." : null),
+        h("div", { class: "flex flex-wrap" }, h("div", { class: "flex-1", style: { minWidth: "220px" } }, email), start),
+        h("p", { class: "form-hint mb-0", text: `We mail a link to that address. Nothing changes until it is confirmed there.${ctx.isOwner ? "" : " The owner gets a mail once it has."}` }));
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const value = email.value.trim();
+        if (!value || !email.checkValidity()) {
+          flash("Enter an email address.", "error");
+          email.focus();
+          return;
+        }
+        try {
+          move = await busy(start, () => api.post(url, { email: value }));
+          flash(`We mailed a link to ${move.email}. Open it to move your access.`, "success");
+          paint();
+        } catch (err) {
+          flashError(err);
+        }
+      });
+      body.append(form);
+    }
+    clear(box).append(
+      h("div", { class: "box-header box-header-sm" }, h("h3", { class: "box-title", text: "Move your access to another account" })),
       body);
   }
   paint();

@@ -232,6 +232,17 @@ def enforce_verify_rate(db: DBSession, email: str) -> None:
         )
 
 
+def enforce_move_rate(db: DBSession, user_id: str) -> None:
+    """Count one access move against the account that starts it, because each
+    one mails an address of their choice."""
+    window = settings.login_rate_window_minutes * 60
+    if not _rate_hit(db, "move:" + user_id, settings.login_rate_max, window):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many moves started. Please wait a few minutes.",
+        )
+
+
 def enforce_assistant_rate(db: DBSession, user_id: str) -> None:
     """Count one request to the new-paper assistant (DESIGN §21) against the
     account's 24 hours and against the server's. Every request costs money,
