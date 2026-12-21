@@ -5,7 +5,7 @@
 # The browser editor's libraries come first, in a stage of their own with node.
 # tools/editor bundles them into app/static/vendor, which is not in git, so an
 # update of a package needs nothing but package.json and the lock.
-FROM node:22-slim AS editor
+FROM node:25-slim AS editor
 WORKDIR /src/tools/editor
 COPY tools/editor/package.json tools/editor/package-lock.json ./
 # No package here needs its install script, and they would run on the server
