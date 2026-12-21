@@ -205,16 +205,19 @@ class Env:
 
     def page(self, ctx, label):
         page = ctx.new_page()
-        page.on("console", lambda m: m.type == "error" and not self.expected(m) and self.errors.append(f"{label}: {m.text}"))
+        page.on("console", lambda m: m.type == "error" and not self.expected(m) and self.errors.append(f"{label}: {m.text} {(m.location or {}).get('url', '')}"))
         page.on("pageerror", lambda e: self.errors.append(f"{label}: {e.stack or e}"))
         return page
 
     def expected(self, message):
         """Errors the browser logs for answers the page expects: the 404 of a
         review that was discarded, of /compiles/latest before the first
-        compile, and the 503 of the compile routes without a compile service."""
+        compile, the 409 of a compile that a newer edit stopped, and the 503 of
+        the compile routes without a compile service."""
         url = (message.location or {}).get("url", "")
         if "404" in message.text and ("/reviews/" in url or "/compiles/latest" in url or "/synctex/" in url):
+            return True
+        if url.endswith("/compile") and "409" in message.text:
             return True
         return not self.compiling and ("/compile" in url or "/pdfdiff" in url)
 

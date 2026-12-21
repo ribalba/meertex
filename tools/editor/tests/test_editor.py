@@ -285,20 +285,23 @@ class Env:
         page = ctx.new_page()
         page.sockets = []
         page.on("websocket", lambda ws: page.sockets.append(ws))
-        page.on("console", lambda m: m.type == "error" and not self.expected(m) and self.errors.append(f"{label}: {m.text}"))
+        page.on("console", lambda m: m.type == "error" and not self.expected(m) and self.errors.append(f"{label}: {m.text} {(m.location or {}).get('url', '')}"))
         page.on("pageerror", lambda e: self.errors.append(f"{label}: {e}"))
         return page
 
     def expected(self, message):
         """Errors the browser logs for answers the page expects: refused
         reconnects while the server is down on purpose, the 404 of
-        /compiles/latest for a paper that was never compiled, the 503 of
-        every compile route when there is no compile service, and the 429 of a
-        grammar check while the server is still busy with the one before."""
+        /compiles/latest for a paper that was never compiled, the 409 of a
+        compile that a newer edit stopped, the 503 of every compile route when
+        there is no compile service, and the 429 of a grammar check while the
+        server is still busy with the one before."""
         if self.server_down and "ERR_CONNECTION_REFUSED" in message.text:
             return True
         url = (message.location or {}).get("url", "")
         if "/api/grammar/check" in url and "429" in message.text:
+            return True
+        if url.endswith("/compile") and "409" in message.text:
             return True
         return "/compiles/latest" in url or (not self.compiling and "/compile" in url)
 

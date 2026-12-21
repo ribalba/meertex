@@ -195,7 +195,7 @@ class Env:
 
     def page(self, ctx, label):
         page = ctx.new_page()
-        page.on("console", lambda m: m.type == "error" and self.errors.append(f"{label}: {m.text}"))
+        page.on("console", lambda m: m.type == "error" and self.errors.append(f"{label}: {m.text} {(m.location or {}).get('url', '')}"))
         page.on("pageerror", lambda e: self.errors.append(f"{label}: {e}"))
         return page
 
