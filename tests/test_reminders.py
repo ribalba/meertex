@@ -2,7 +2,7 @@
 
 The loop is off in the test apps (tests/conftest.py). The tests call
 app.reminders with a "now" of their own and catch the mails by replacing
-app.emailer.send_email.
+app.emailer.deliver.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -25,7 +25,7 @@ def mails(monkeypatch):
     from app import emailer
 
     caught: list[tuple[str, str, str]] = []
-    monkeypatch.setattr(emailer, "send_email", lambda to, subject, body: caught.append((to, subject, body)))
+    monkeypatch.setattr(emailer, "deliver", lambda to, subject, body: caught.append((to, subject, body)))
     return caught
 
 
@@ -357,14 +357,60 @@ def test_one_failing_mail_does_not_stop_the_others(monkeypatch):
                 raise RuntimeError("mail server on fire")
             got.append(to)
 
-        monkeypatch.setattr(emailer, "send_email", flaky)
+        monkeypatch.setattr(emailer, "deliver", flaky)
         assert reminders.send_due(at("2027-01-29T09:00")) == 1
         assert got == ["e@example.com"]
         # Nothing was recorded for the failed one, so the next round tries again.
         assert _user().reminded_at is None
-        monkeypatch.setattr(emailer, "send_email", lambda to, subject, body: got.append(to))
+        monkeypatch.setattr(emailer, "deliver", lambda to, subject, body: got.append(to))
         assert reminders.send_due(at("2027-01-29T09:05")) == 1
         assert got == ["e@example.com", EMAIL]
+
+
+def test_a_mail_the_server_does_not_take_is_tried_again(monkeypatch, capsys):
+    """Through the real emailer, down to smtplib."""
+    from app import emailer, reminders
+
+    sent: list[str] = []
+    down = True
+
+    class Smtp:
+        def __init__(self, *args, **kwargs):
+            if down:
+                raise ConnectionRefusedError("mail server is down")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self):
+            pass
+
+        def login(self, *args):
+            pass
+
+        def send_message(self, msg):
+            sent.append(msg["To"])
+
+    with running_app() as client:
+        sign_in(client)
+        paper(client, "p", [SUBMISSION])
+        monkeypatch.setattr(emailer.settings, "smtp_host", "mail.example.com")
+        monkeypatch.setattr(emailer.smtplib, "SMTP", Smtp)
+        assert reminders.send_due(at("2027-01-29T09:00")) == 0
+        assert _user().reminded_at is None
+
+        # Every other mail still never breaks what it belongs to. It is printed.
+        capsys.readouterr()
+        emailer.send_email(EMAIL, "Hello", "Anybody there?")
+        assert "Anybody there?" in capsys.readouterr().out
+
+        down = False
+        assert reminders.send_due(at("2027-01-29T09:05")) == 1
+        assert sent == [EMAIL]
+        assert reminders.send_due(at("2027-01-29T09:10")) == 0
 
 
 # --- Settings and the preview -------------------------------------------------------

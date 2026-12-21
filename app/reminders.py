@@ -425,7 +425,8 @@ def send_one(user_id: str, now: datetime) -> bool:
         db.flush()
         mail = render(user, digest.papers)
         if mail is not None:
-            emailer.send_email(user.email, *mail)
+            # Not send_email, which only prints a mail that fails.
+            emailer.deliver(user.email, *mail)
         db.commit()
         return mail is not None
 

@@ -25,36 +25,43 @@ def _compose(subject: str, body: str) -> tuple[str, str]:
     return full_subject, full_body
 
 
-def send_email(to: str, subject: str, body: str) -> None:
+def deliver(to: str, subject: str, body: str) -> None:
+    """Send a mail and raise when the mail server does not take it, for a
+    caller that tries again later."""
     if made_up(to):
         # The example paper's coauthors (app/example) have no mailbox.
         return
-    subject, body = _compose(subject, body)
+    full_subject, full_body = _compose(subject, body)
 
     if not settings.smtp_host:
-        _print_to_console(to, subject, body)
+        _print_to_console(to, full_subject, full_body)
         return
 
     msg = EmailMessage()
     msg["From"] = formataddr((APP_NAME, settings.email_from))
     msg["To"] = to
-    msg["Subject"] = subject
+    msg["Subject"] = full_subject
     # Disable Brevo/Sendinblue (Mailin) open and click tracking on a per-email basis.
     msg["X-Mailin-Track"] = "false"
     msg["X-Mailin-Track-Clicks"] = "false"
     msg["X-Mailin-Track-Opens"] = "false"
-    msg.set_content(body)
+    msg.set_content(full_body)
 
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
+        if settings.smtp_use_tls:
+            smtp.starttls()
+        if settings.smtp_user:
+            smtp.login(settings.smtp_user, settings.smtp_password)
+        smtp.send_message(msg)
+
+
+def send_email(to: str, subject: str, body: str) -> None:
+    """Send a mail, or print it when the mail server does not take it."""
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
-            if settings.smtp_use_tls:
-                smtp.starttls()
-            if settings.smtp_user:
-                smtp.login(settings.smtp_user, settings.smtp_password)
-            smtp.send_message(msg)
+        deliver(to, subject, body)
     except Exception as exc:  # noqa: BLE001 - never let email failure break a request
         print(f"[emailer] SMTP send failed ({exc!r}); falling back to console:")
-        _print_to_console(to, subject, body)
+        _print_to_console(to, *_compose(subject, body))
 
 
 def _print_to_console(to: str, subject: str, body: str) -> None:
