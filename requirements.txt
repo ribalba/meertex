@@ -26,4 +26,4 @@ httpx==0.29.0
 regex==2026.12.10
 
 # The claim check of the references (docs/DESIGN.md §16, Claims).
-anthropic==2.22.0
+anthropic==2.23.0
