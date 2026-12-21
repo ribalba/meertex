@@ -305,6 +305,7 @@ class Cache:
 def _ttl(key: str, ok: bool) -> timedelta:
     if not ok:
         return TTL_FAILURE
+    key = key.removeprefix(f"v{CACHE_VERSION}:")
     if key.startswith(("page:", "wayback:")):
         return TTL_PAGE
     if key.startswith("claim:"):

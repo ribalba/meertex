@@ -320,3 +320,23 @@ def test_answers_survive_the_cache_as_json():
     again = sources.Answer.from_json(json.loads(json.dumps(a.to_json())))
     assert again.records[0]["authors"] == ["G F"]
     assert again.info == {"k": 1}
+
+
+def test_links_are_asked_again_sooner_than_records():
+    """The cache's keys start with its version, which must not hide the kind."""
+    class Keys(MemoryCache):
+        def put(self, key, ok, value):
+            super().put(key, ok, value)
+            kinds.append((key, sources._ttl(key, True), sources._ttl(key, False)))
+
+    kinds: list = []
+    src = Sources(http=make(lambda r: httpx.Response(200, text="<title>x</title>")).http, cache=Keys())
+    src.page("https://example.org/a")
+    src._cached("wayback:https://example.org/a|2024", lambda: sources.Answer(True))
+    src._cached("doi:10.1/x", lambda: sources.Answer(True))
+    assert [(ok, failed) for _, ok, failed in kinds] == [
+        (sources.TTL_PAGE, sources.TTL_FAILURE),
+        (sources.TTL_PAGE, sources.TTL_FAILURE),
+        (sources.TTL_RECORD, sources.TTL_FAILURE),
+    ]
+    assert sources._ttl("claim:abc", True) == sources.TTL_CLAIM
