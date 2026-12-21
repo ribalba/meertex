@@ -19,7 +19,7 @@
     "@codemirror/view": "6.44.3",
     "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",
-    "lib0": "0.2.120",
+    "lib0": "0.2.121",
     "pdfjs-dist": "6.5.438",
     "y-codemirror.next": "0.3.6",
     "y-protocols": "1.0.7",
