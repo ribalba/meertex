@@ -15,6 +15,9 @@ VERSION := $(shell cat VERSION)
 MEERTEX_PORT    ?= 8060
 MEERTEX_DB_PORT ?= 5436
 
+BUNDLE         := app/static/vendor/editor/editor.js
+BUNDLE_SOURCES := $(addprefix tools/editor/,package.json package-lock.json build.mjs entry.js)
+
 .PHONY: help config up down logs build infra psql dev compile-dev venv test-db test lint images \
         cli install-skill editor desktop
 
@@ -31,7 +34,7 @@ help:
 	@echo "  make test          - run the test suite (make test-db first)"
 	@echo "  make lint          - ruff over app, cli and tests"
 	@echo "  make images        - build meertex-server:$(VERSION)"
-	@echo "  make editor        - rebuild app/static/vendor/editor/editor.js from tools/editor (needs node)"
+	@echo "  make editor        - build app/static/vendor (the browser editor's libraries) from tools/editor (needs node)"
 	@echo "  make cli           - install the meertex CLI with pipx (from ./cli)"
 	@echo "  make install-skill - link the new-paper skill into ~/.claude/skills"
 	@echo "  make desktop       - run the desktop app (electron/) against the local server"
@@ -65,11 +68,11 @@ psql:
 
 venv:
 	python3 -m venv $(VENV)
-	$(PIP) install -q -r requirements.txt pytest httpx ruff
 	$(PIP) install -q -e ./cli
+	$(PIP) install -q -r requirements.txt pytest ruff
 	@echo "ready: $(VENV)"
 
-dev: infra
+dev: infra $(BUNDLE)
 	$(VENV)/bin/uvicorn app.main:app --reload --port $(MEERTEX_PORT) --ws-max-size 100000000
 
 # The compile service with the system's TeX Live (latexmk, synctex, latexdiff),
@@ -98,10 +101,16 @@ lint:
 images:
 	docker build --build-arg MEERTEX_VERSION=$(VERSION) -t meertex-server:$(VERSION) .
 
-# The browser editor's one vendored module (yjs, y-websocket, CodeMirror). The
-# result is committed, so the server and its image never need node.
+# The browser editor's libraries (yjs, y-websocket, CodeMirror, PDF.js) in
+# app/static/vendor. They are not in git. The Dockerfile builds them for the
+# image, and `make dev` builds them when they are missing or older than
+# tools/editor, for example after a merged update.
 editor:
 	cd tools/editor && npm ci && node build.mjs
+	@touch $(BUNDLE)
+
+$(BUNDLE): $(BUNDLE_SOURCES)
+	$(MAKE) editor
 
 # The desktop app defaults to the hosted https://meertex.com. From a checkout
 # it means this one. ELECTRON_RUN_AS_NODE is unset because a terminal inside an

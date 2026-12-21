@@ -21,6 +21,9 @@ data/
 
 # --- node / electron -----------------------------------------------------------
 node_modules/
+# The browser editor's libraries. `make editor` and the Dockerfile build them
+# from tools/editor.
+app/static/vendor/
 # The desktop app's icon. Python's build/ above would hide it.
 !electron/build/
 

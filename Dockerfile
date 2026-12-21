@@ -1,6 +1,20 @@
 # meertex-server: the web app, its API and the live documents' sync endpoint,
 # in one process. The shape is meerpad's. git is installed because every
 # project's history is a git repository (docs/DESIGN.md §9).
+#
+# The browser editor's libraries come first, in a stage of their own with node.
+# tools/editor bundles them into app/static/vendor, which is not in git, so an
+# update of a package needs nothing but package.json and the lock.
+FROM node:22-slim AS editor
+WORKDIR /src/tools/editor
+COPY tools/editor/package.json tools/editor/package-lock.json ./
+# No package here needs its install script, and they would run on the server
+# that builds the image.
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --ignore-scripts --no-audit --no-fund
+COPY tools/editor/build.mjs tools/editor/entry.js ./
+RUN node build.mjs
+
 FROM python:3.15-slim
 
 # Project histories and blobs live under /data, which compose mounts a named
@@ -35,6 +49,7 @@ LABEL org.opencontainers.image.title="meertex-server" \
       org.opencontainers.image.version="${MEERTEX_VERSION}"
 
 COPY app /app/app
+COPY --from=editor /src/app/static/vendor /app/app/static/vendor
 COPY VERSION /app/VERSION
 # The build's own number wins over whatever the tree happened to hold, so an
 # image cannot claim a version it was not built from (meerpic's rule).

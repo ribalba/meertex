@@ -281,6 +281,6 @@ def test_if_none_match_only_creates():
 
 def test_static_files_are_compressed():
     with running_app() as client:
-        r = client.get("/static/vendor/editor/editor.js", headers={"Accept-Encoding": "gzip"})
+        r = client.get("/static/js/pages/editor.js", headers={"Accept-Encoding": "gzip"})
         assert r.status_code == 200
         assert r.headers["content-encoding"] == "gzip"

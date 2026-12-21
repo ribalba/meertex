@@ -98,9 +98,8 @@ Linux. `.github/workflows/desktop.yml` builds them on every push to `main` that
 changes `electron/` or `VERSION` and publishes them as a GitHub release
 (`desktop-0.1.0.42`, VERSION plus the run number, like the CLI). The links point
 to `releases/latest/download/<file>`, so they always fetch the newest one.
-Dependabot (`.github/dependabot.yml`) opens a pull request when Electron has a
-new version, and merging it builds a new release. The builds are not signed, so
-macOS and Windows warn once on the first start.
+A minor or patch update of Electron merges itself and builds a new release. The
+builds are not signed, so macOS and Windows warn once on the first start.
 
 ```bash
 cd electron && npm install && npm start   # against https://meertex.com
@@ -121,7 +120,7 @@ make up              # Postgres + server -> http://127.0.0.1:8060
 make logs            # the sign-in code is printed here without SMTP
 make cli             # pipx install ./cli
 meertex login --server http://127.0.0.1:8060
-meertex new --title "My paper" --conference ICSE --year 2027 --date submission=2026-07-31@AoE --checkout
+meertex new --title "My paper" --conference ICSE --year 2027 --date submission=2027-01-15@AoE --checkout
 meertex sync         # or: meertex service install
 ```
 
@@ -129,18 +128,22 @@ On a server, Coolify deploys `docker-compose.coolify.yml` behind TLS. Set
 `BASE_URL` and SMTP, give the web service its domain and deploy.
 [COOLIFY.md](COOLIFY.md) has every step.
 
-Development: `make venv`, `make dev` (native server with reload), `make compile-dev`
-(the compile service with your TeX Live), `make test-db`, `make test`, `make lint`.
+Development: `make venv`, `make dev` (native server with reload, it needs node to
+build the editor's libraries), `make compile-dev` (the compile service with your
+TeX Live), `make test-db`, `make test`, `make lint`.
 
 Every Monday Dependabot (`.github/dependabot.yml`) opens pull requests for
 updates of the server, the CLI, the desktop app, the editor bundle, the images
 and the GitHub Actions. Minor and patch updates come grouped, majors one by
-one. An editor update needs `make editor` on its branch before merging.
+one. The minor and patch updates of the server's packages, the editor's
+libraries and the desktop app merge themselves once the tests pass, and the
+desktop app's then starts its release. The rest waits for you.
 
 `.github/workflows/tests.yml` runs on every pull request and every push to
-`main`. It runs ruff, the whole test suite against PostgreSQL and with TeX Live,
-the CLI's tests on Python 3.11, and builds the editor bundle again to check that
-the committed one matches `tools/editor`. A Dependabot pull request therefore
+`main`. It runs ruff, the whole test suite against PostgreSQL and with TeX Live
+and LanguageTool, the CLI's tests on Python 3.11, and the browser tests of the
+editor, the reviews, the references and the timeline in Google Chrome
+([tools/editor](tools/editor/README.md)). A Dependabot pull request therefore
 shows whether it breaks anything before it is merged.
 
 ## Releasing the CLI
@@ -164,8 +167,8 @@ development.
 | | |
 | --- | --- |
 | `app/` | The server (FastAPI). `app/live/` is the live document, its rooms, the sync endpoint and the git history. `app/references/` is the reference check, `app/grammar/` the spelling and grammar check. |
-| `app/static/` | The web app (plain JavaScript, no build step). The editor's libraries are one vendored module in `app/static/vendor/editor/`. |
-| `tools/editor/` | Builds that module (`make editor`), and the editor's browser tests. |
+| `app/static/` | The web app (plain JavaScript, no build step). The editor's libraries are built into `app/static/vendor/`, which is not in git. |
+| `tools/editor/` | Builds those libraries (`make editor`, and the Dockerfile), and the editor's browser tests. |
 | `compile/` | The compile service: TeX Live in a container of its own, behind a small HTTP API ([compile/README.md](compile/README.md)). |
 | `cli/` | The `meertex` command and its sync client. |
 | `electron/` | The desktop app, a window around the web app. |

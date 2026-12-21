@@ -5,15 +5,17 @@
 # `lint` runs ruff. `server` runs the whole suite, tests/ and cli/tests/, on
 # the Python of the Dockerfile and against the PostgreSQL of
 # docker-compose.yml, with Ubuntu's TeX Live and the compile image's pandoc
-# for the compile tests.
-# tests/test_grammar_live.py needs a LanguageTool (GRAMMAR_TEST_URL) and skips.
+# for the compile tests, and the LanguageTool of docker-compose.yml for
+# tests/test_grammar_live.py. It has all that the tests ask for, so it fails
+# when one is skipped.
 # `cli` runs the CLI's tests on the oldest Python that cli/pyproject.toml
 # allows, with only the CLI installed, the way pipx installs it. Its
 # end-to-end tests skip there without MEERTEX_TEST_DB, and `server` runs them.
-# `editor` builds the editor bundle again from tools/editor and fails when it
-# differs from the committed one, so an update of the editor's packages cannot
-# be merged without `make editor`. The build is reproducible byte for byte.
-# On Dependabot's pull requests editor-bundle.yml does that.
+# `editor` builds the editor's libraries from tools/editor and then runs every
+# script in tools/editor/tests (its README.md). They drive the editor, the
+# reviews, the references and the timeline in Google Chrome against a real
+# server, with TeX Live for the PDFs. The screenshots are kept when it fails.
+# tests/test_ci.py checks that no script is left out.
 
 name: Tests
 
@@ -67,9 +69,13 @@ jobs:
       MEERTEX_TEST_DB: postgresql+psycopg://meertex:meertex@127.0.0.1:5432/meertex_test
     steps:
       - uses: actions/checkout@v7
+      # The Python of the Dockerfile, so an update of it is tested here.
+      - name: Read the Dockerfile's Python
+        id: python
+        run: echo "version=$(sed -n 's/^FROM python:\([0-9.]*\).*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: ${{ steps.python.outputs.version }}
           cache: pip
           cache-dependency-path: |
             requirements.txt
@@ -82,21 +88,33 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             latexmk texlive-latex-base texlive-latex-recommended texlive-fonts-recommended lmodern \
             texlive-plain-generic texlive-xetex texlive-luatex texlive-bibtex-extra biber latexdiff
-      # The pandoc of compile/Dockerfile, for Markdown main files. Ubuntu's is
-      # older and writes other LaTeX.
-      - name: Install pandoc
-        run: |
-          curl -fsSL -o /tmp/pandoc.tar.gz https://github.com/jgm/pandoc/releases/download/3.13/pandoc-3.13-linux-amd64.tar.gz
-          echo "38aa33b325a2bc96a4c39409631212db55702f564250bcdbead180b3bf646389  /tmp/pandoc.tar.gz" | sha256sum -c -
-          sudo tar -xzf /tmp/pandoc.tar.gz -C /usr/local/bin --strip-components=2 pandoc-3.13/bin/pandoc
-          pandoc --version | head -n 1
+      # For Markdown main files.
+      - uses: ./.github/actions/pandoc
+      # The CLI first. It pins httpx, pycrdt and diff-match-patch as well, and
+      # the server's pins, installed last, are the ones to test.
       - name: Install
         run: |
-          python -m pip install -r requirements.txt pytest
           python -m pip install -e ./cli
+          python -m pip install -r requirements.txt pytest
+      # The image that docker-compose.yml names, so an update of it is tested.
+      # The tests wait for nothing, so it has to answer first.
+      - name: Start LanguageTool
+        run: |
+          image="$(docker compose config --images languagetool)"
+          docker run -d --name languagetool -p 127.0.0.1:8011:8010 -e Java_Xms=256m -e Java_Xmx=768m "$image"
+          curl -fsS -o /dev/null --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:8011/v2/languages
       # pytest.ini adds -q. A second one would hide the line with the counts.
+      # `shell: bash` sets pipefail, so a failed test still fails the step.
       - name: Test
-        run: python -m pytest -ra tests cli/tests
+        shell: bash
+        env:
+          GRAMMAR_TEST_URL: http://127.0.0.1:8011
+        run: |
+          python -m pytest -ra tests cli/tests | tee "$RUNNER_TEMP/pytest.log"
+          if grep -q "^SKIPPED" "$RUNNER_TEMP/pytest.log"; then
+            echo "::error::Tests were skipped. Install what they need in this job."
+            exit 1
+          fi
 
   cli:
     runs-on: ubuntu-24.04
@@ -112,21 +130,86 @@ jobs:
 
   editor:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: meertex
+          POSTGRES_PASSWORD: meertex
+          POSTGRES_DB: meertex_editor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meertex -d meertex_editor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The scripts run one after the other and make accounts of their own, so
+      # one database is enough.
+      MEERTEX_EDITOR_DB: postgresql+psycopg://meertex:meertex@127.0.0.1:5432/meertex_editor
+      MEERTEX_REVIEWS_UI_DB: postgresql+psycopg://meertex:meertex@127.0.0.1:5432/meertex_editor
+      MEERTEX_REFERENCES_UI_DB: postgresql+psycopg://meertex:meertex@127.0.0.1:5432/meertex_editor
+      MEERTEX_TIMELINE_DB: postgresql+psycopg://meertex:meertex@127.0.0.1:5432/meertex_editor
     steps:
       - uses: actions/checkout@v7
+      # The node and the Python of the Dockerfile, so an update is tested here.
+      - name: Read the Dockerfile's versions
+        id: versions
+        run: |
+          echo "node=$(sed -n 's/^FROM node:\([0-9.]*\).*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
+          echo "python=$(sed -n 's/^FROM python:\([0-9.]*\).*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: ${{ steps.versions.outputs.node }}
           cache: npm
           cache-dependency-path: tools/editor/package-lock.json
-      - name: Build the editor bundle
-        working-directory: tools/editor
-        run: npm ci && node build.mjs
-      - name: Compare it with the committed one
+      - name: Build the editor's libraries
+        run: make editor
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.versions.outputs.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            cli/pyproject.toml
+      # The scripts start the server and the CLI from .venv. The CLI first, as
+      # in the job `server`.
+      - name: Install
         run: |
-          changes="$(git status --porcelain -- app/static/vendor)"
-          if [ -n "$changes" ]; then
-            echo "$changes"
-            echo "::error::app/static/vendor does not match tools/editor. Run make editor and commit the result."
-            exit 1
-          fi
+          python -m venv .venv
+          .venv/bin/pip install -e ./cli
+          .venv/bin/pip install -r requirements.txt playwright
+      # For the compile service, and for the papers of test_pagelimit.py:
+      # texlive-publishers (acmart, llncs, IEEEtran), texlive-latex-extra
+      # (lipsum) and texlive-lang-german.
+      - name: Install TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexmk texlive-latex-base texlive-latex-recommended texlive-fonts-recommended lmodern \
+            texlive-plain-generic texlive-latex-extra texlive-publishers texlive-lang-german latexdiff
+      - uses: ./.github/actions/pandoc
+      - name: File list rules
+        run: .venv/bin/python tools/editor/tests/test_livefiles.py
+      - name: Page limit
+        run: .venv/bin/python tools/editor/tests/test_pagelimit.py --strict
+      # Google Chrome is part of GitHub's Ubuntu image.
+      - name: Editor
+        run: |
+          google-chrome --version
+          .venv/bin/python tools/editor/tests/test_editor.py --compile --shots "$RUNNER_TEMP/shots/editor"
+      - name: Reviews
+        run: .venv/bin/python tools/editor/tests/test_reviews_ui.py --compile --shots "$RUNNER_TEMP/shots/reviews"
+      - name: References
+        run: .venv/bin/python tools/editor/tests/test_references_ui.py --shots "$RUNNER_TEMP/shots/references"
+      - name: Timeline
+        run: .venv/bin/python tools/editor/tests/test_timeline.py --shots "$RUNNER_TEMP/shots/timeline"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: editor-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7

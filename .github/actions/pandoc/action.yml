@@ -1,0 +1,14 @@
+name: Install pandoc
+description: The pandoc of compile/Dockerfile, version and checksum included. Ubuntu's is older and writes other LaTeX.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        version="$(sed -n 's/^ARG PANDOC_VERSION=//p' compile/Dockerfile)"
+        sum="$(sed -n 's/^ *amd64) sum=\([0-9a-f]*\).*/\1/p' compile/Dockerfile)"
+        curl -fsSL -o /tmp/pandoc.tar.gz "https://github.com/jgm/pandoc/releases/download/${version}/pandoc-${version}-linux-amd64.tar.gz"
+        echo "$sum  /tmp/pandoc.tar.gz" | sha256sum -c -
+        sudo tar -xzf /tmp/pandoc.tar.gz -C /usr/local/bin --strip-components=2 "pandoc-${version}/bin/pandoc"
+        pandoc --version | head -n 1

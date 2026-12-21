@@ -16,8 +16,8 @@ tzdata==2026.6              # IANA zones on hosts that ship none (containers)
 pycrdt==0.14.13
 diff-match-patch==20241021
 
-# The compile service is called over HTTP (docs/DESIGN.md §14). The CLI pins the same.
-# The reference lookups use it too (§16).
+# The compile service is called over HTTP (docs/DESIGN.md §14). The reference
+# lookups use it too (§16).
 httpx==0.29.0
 
 # The file search (docs/DESIGN.md §11, Search). Unlike re it takes a timeout

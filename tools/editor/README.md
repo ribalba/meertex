@@ -4,9 +4,11 @@
 (`app/static/js/pages/editor.js`) loads. It holds yjs, y-websocket,
 y-codemirror.next and CodeMirror 6 with the LaTeX mode and autocomplete.
 `app/static/vendor/pdfjs/` holds PDF.js and its worker, which
-`app/static/js/pdfview.js` loads to show PDFs. The web app has no build step,
-so both are built here and committed. Pages load them with a dynamic
-`import()`, so no other page pays for them.
+`app/static/js/pdfview.js` loads to show PDFs. Both are built here and are not
+in git. The Dockerfile builds them for the image, and `make dev` builds them
+when they are missing or older than this folder. The rest of the web app has no
+build step. Pages load them with a dynamic `import()`, so no other page pays
+for them.
 
 ## Building the bundle
 
@@ -24,16 +26,21 @@ yjs or of `@codemirror/state` break the editor in ways that are hard to see.
 `entry.js` lists everything the page takes from the bundle. Add an export
 there when the page needs something new.
 
-To update a package, pick a version that was published at least two weeks ago
-(`npm view <package> time --json`), write it into `package.json` without `^`
-or `~`, run `npm install` here so `package-lock.json` follows, then
-`make editor` and the tests below. `overrides` in `package.json` holds
-`@lezer/common`, a dependency of CodeMirror, at an older release for the same
-reason.
+Dependabot's minor and patch updates need no work. The job `editor` in
+`.github/workflows/tests.yml` builds the libraries and runs the tests, and the
+pull request merges itself when they pass
+(`.github/workflows/dependabot-automerge.yml`). To update a package by hand,
+write the version into `package.json` without `^` or `~`, run `npm install` here
+so `package-lock.json` follows, then `make editor` and the tests below.
+`@lezer/common`, a dependency of CodeMirror that `entry.js` does not use, is
+listed in `package.json` so that Dependabot updates it too.
 
 ## Tests
 
-Three scripts. None is part of the server's pytest suite.
+None of these scripts is part of the server's pytest suite. The job `editor` in
+`.github/workflows/tests.yml` runs all of them on every pull request and every
+push to `main`, and `tests/test_ci.py` fails when a new one has no step there.
+They need `make editor` first.
 
 `tests/test_livefiles.py` checks that the browser's copy of the file list
 rules (`app/static/js/livefiles.js`) agrees with `app/live/ydoc.py` on 400
@@ -46,10 +53,11 @@ node and the repository's virtualenv:
 
 `tests/test_pagelimit.py` checks the page limit (`app/static/js/pagelimit.js`,
 docs/DESIGN.md §14). It compiles small papers with article, IEEEtran, acmart
-and llncs, reads them with the vendored PDF.js in node, and compares where
+and llncs, reads them with the built PDF.js in node, and compares where
 the text ends and the references start with what LaTeX's own labels say. It
 also checks how page limits are read and what the warnings say. It needs node
-and a local pdflatex with those classes and lipsum, and skips without them:
+and a local pdflatex with those classes and lipsum. Without node or pdflatex it
+skips, or fails with `--strict`:
 
 ```sh
 python3 tools/editor/tests/test_pagelimit.py
@@ -89,9 +97,9 @@ Then run it from the repository's root:
 ~/.cache/meertex-pw/bin/python tools/editor/tests/test_editor.py --compile --shots /tmp/editor-shots
 ```
 
-It prints one line per test and exits with 1 when one failed. A full run takes
-about two minutes, because one test keeps an editor open and idle for 90
-seconds while the others run.
+It prints one line per test and exits with 1 when one failed or a browser
+logged an error. A full run takes about two minutes, because one test keeps an
+editor open and idle for 90 seconds while the others run.
 
 | Option | |
 | --- | --- |
@@ -148,6 +156,16 @@ What the tests cover:
   numbered one and back, a line to a section, a subsection and back, Ctrl+/
   and the comment button, and the shortcuts dialog. A Markdown file and a
   viewer get no bar.
+- The colours of LaTeX and Markdown, the line numbers, the matching bracket and
+  the other places of a selected word.
+- Search with Enter from match to match, "Match case", "Replace all" and one
+  undo for all of it.
+- An undo takes back one's own typing and leaves a coauthor's text alone.
+- Tab and Shift+Tab, the indent of a new line, and the keys that move, copy and
+  delete a line.
+- Copy, cut and paste of several lines from one file to another.
+- A file of 6000 lines draws only the lines near the window, and its end can
+  be reached and typed in.
 
 With a compile service (`--compile`, which needs latexmk, synctex and
 latexdiff on the `PATH`, and pandoc for the Markdown test of
@@ -324,8 +342,9 @@ keeps the temporary folder with the server's log, and `--port`, `--db`
 
 What the tests cover:
 
-- The tab sits between Reviews and Settings, and its counter shows the
-  entries that are error or changed plus the broken ones, in amber.
+- The tab sits between Reviews and Agent, and its counter shows the entries
+  with an error, a warning or a change since they were marked, plus the broken
+  ones and the missing keys, in amber.
 - The header's counts per status and the last run, by whom and when. With
   lookups off, editors read that instead of the check buttons.
 - The status filter and the search over keys, titles and authors, kept in

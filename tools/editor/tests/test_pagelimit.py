@@ -7,7 +7,8 @@ the text really ends and where the references really start, read from the
 .aux file. PDF.js (the vendored copy in app/static/vendor/pdfjs) reads each
 PDF in node and pagelimit.js has to find the same pages. The script also
 checks how page limits are read and what the warnings say. It needs node and
-pdflatex with those classes and lipsum (see tools/editor/README.md).
+pdflatex with those classes and lipsum (see tools/editor/README.md). Without
+node or pdflatex it skips, and with --strict, as in CI, it fails instead.
 """
 
 import json
@@ -202,7 +203,7 @@ def main() -> None:
     for tool in ("node", "pdflatex"):
         if shutil.which(tool) is None:
             print(f"SKIP  {tool} is not installed")
-            sys.exit(0)
+            sys.exit(1 if "--strict" in sys.argv[1:] else 0)
     vendor = REPO / "app" / "static" / "vendor" / "pdfjs"
     pagelimit = REPO / "app" / "static" / "js" / "pagelimit.js"
     failed = 0

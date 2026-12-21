@@ -488,13 +488,14 @@ def starting_a_plan_makes_a_paper(env, browser):
     page.locator(".tl-plan-box button", has_text="Start the paper").click()
     dialog = page.locator("dialog.dialog")
     expect(dialog).to_be_visible()
-    dialog.get_by_label("Title").fill("Carbon aware builds")
+    # The textbox, because the choice "A template" speaks of the title as well.
+    dialog.get_by_role("textbox", name="Title").fill("Carbon aware builds")
     expect(dialog.locator(".name-preview .name")).to_have_text("2027-ict4s-carbon-aware-builds")
     dialog.locator(".choice", has_text="Basic").click()
     env.shot(page, "start-dialog-1440")
     dialog.locator(".dialog-footer button", has_text="Start the paper").click()
     expect(page).to_have_url(f"{env.base}/p/2027-ict4s-carbon-aware-builds")
-    expect(page.locator(".repo-subtitle")).to_have_text("Carbon aware builds")
+    expect(page).to_have_title(re.compile("^Carbon aware builds"))
     expect(page.locator(".tl-plan-box")).to_have_count(0)
     project = env.get("alice", f"/api/projects/{env.plan['id']}")
     assert project["planned"] is False and project["title"] == "Carbon aware builds", project

@@ -14,7 +14,9 @@
 #
 # What a merge sets off. Coolify deploys every push to main, so a server or
 # image bump goes live. A CLI bump publishes a new version to PyPI (cli.yml),
-# and an Electron bump a new desktop download (desktop.yml).
+# and an Electron bump a new desktop download (desktop.yml). The minor and patch
+# updates of the server, the editor and the desktop app merge themselves once
+# the tests pass (dependabot-automerge.yml, desktop.yml).
 #
 # No labels are set. Dependabot only adds labels that exist in the repository,
 # so it uses its own (dependencies and the ecosystem) and creates them itself.
@@ -36,8 +38,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # The CLI pins httpx, pycrdt and diff-match-patch like the server does. Both
-  # entries run on the same Monday, so the two pull requests arrive together.
+  # The CLI pins httpx, pycrdt and diff-match-patch too. Its pull request waits
+  # for a person, so its pins can be behind the server's for a while. The two
+  # are installed apart and only share the sync protocol.
   - package-ecosystem: "pip"
     directory: "/cli"                   # pyproject.toml: the meertex CLI
     schedule:
@@ -65,10 +68,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # The browser editor's bundle. A pull request here changes package.json and
-  # the lock only. The server serves the committed
-  # app/static/vendor/editor/editor.js, so the new bundle has to be committed
-  # too. editor-bundle.yml rebuilds and commits it on the branch.
+  # The browser editor's libraries. The Dockerfile bundles them from
+  # package.json and the lock, which are all a pull request here changes. The
+  # job `editor` in tests.yml tries them in a browser.
   - package-ecosystem: "npm"
     directory: "/tools/editor"
     schedule:
@@ -92,7 +94,7 @@ updates:
       prefix: "deps"
 
   # --- Images ---------------------------------------------------------------
-  # The FROM lines: python:3.14-slim for the server, and TeX Live for the
+  # The FROM lines: node and python for the server, and TeX Live for the
   # compile service, pinned by digest so a rebuild compiles the same way.
   - package-ecosystem: "docker"
     directories: ["/", "/compile"]

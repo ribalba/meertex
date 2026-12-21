@@ -442,7 +442,8 @@ def tab_and_counter(env, browser):
     statuses = {e["key"]: e["status"] for e in report["entries"]}
     assert statuses == {"roussou2019": "verified", "vaswani2017": "warning", "fake2023": "error",
                         "knuth:1984/tex": "verified", "green2020": "warning", "pending2021": "pending"}, statuses
-    assert report["problems"] == 2 and len(report["broken"]) == 1, (report["problems"], report["broken"])
+    # An error, two warnings, a broken entry and a missing key.
+    assert report["problems"] == 5 and len(report["broken"]) == 1, (report["problems"], report["broken"])
     assert [m["key"] for m in report["missing"]] == ["nothere"], report["missing"]
 
     ctx = env.context(browser, "alice")
@@ -450,9 +451,10 @@ def tab_and_counter(env, browser):
     tabs = page.locator(".underline-nav-item")
     expect(tabs.nth(5)).to_contain_text("Reviews")
     expect(tabs.nth(6)).to_contain_text("References")
-    expect(tabs.nth(7)).to_contain_text("Settings")
+    expect(tabs.nth(7)).to_contain_text("Agent")
+    expect(tabs.nth(8)).to_contain_text("Settings")
     count = tabs.nth(6).locator(".counter")
-    expect(count).to_have_text("2")
+    expect(count).to_have_text("5")
     expect(count).to_have_class(re.compile(r"\bcounter-attention\b"))
     tabs.nth(6).click()
     expect(page).to_have_url(re.compile(r"/references$"))
@@ -617,11 +619,11 @@ def mark_and_unmark(env, browser):
     r = open_row(page, key)
     expect(r.locator(".rf-status")).to_have_text("Changed")
     expect(r.locator(".rf-facts")).to_contain_text(f"Bob Brown marked it as checked on {today}. The entry changed since.")
-    expect(page.locator(".underline-nav-item", has_text="References").locator(".counter")).to_have_text("3")
+    expect(page.locator(".underline-nav-item", has_text="References").locator(".counter")).to_have_text("5")
     expect(r.get_by_role("button", name="Mark as checked again")).to_be_visible()
     r.get_by_role("button", name="Remove the mark").click()
     expect(entry_row(page, key).locator(".rf-status")).to_have_text("Pending")
-    expect(page.locator(".underline-nav-item", has_text="References").locator(".counter")).to_have_text("2")
+    expect(page.locator(".underline-nav-item", has_text="References").locator(".counter")).to_have_text("4")
     ctx.close()
 
 

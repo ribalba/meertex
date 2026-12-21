@@ -1175,6 +1175,197 @@ def formatting(env, browser):
     return "bold, emphasis, monospace, math, citation, lists, headings, comments"
 
 
+def color_of(page: Page, needle: str) -> str:
+    """The colour that `needle` is drawn in, as #rrggbb."""
+    return page.evaluate(
+        """async (needle) => {
+            const { EditorView } = await import('/static/vendor/editor/editor.js');
+            const view = EditorView.findFromDOM(document.querySelector('.cm-editor'));
+            const from = view.state.doc.toString().indexOf(needle);
+            if (from < 0) throw new Error(`${needle} is not in the text`);
+            const { node } = view.domAtPos(from + 1);
+            const rgb = getComputedStyle(node.nodeType === Node.TEXT_NODE ? node.parentElement : node).color;
+            return '#' + rgb.match(/\\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+        }""",
+        needle,
+    )
+
+
+@test
+def highlighting(env, browser):
+    env.put("alice", "colours.tex", "% a remark\n\\section{Results}\nPlain words and \\textbf{bold words}.\n"
+            "The words end here.\n")
+    env.put("alice", "colours.md", "# Heading\n\nPlain and `code` here.\n")
+    ctx = env.context(browser, "alice")
+    page = env.open_editor(env.page(ctx, "alice"), "colours.tex")
+    plain = color_of(page, "Plain")
+    # The colours of editorLooks() in pages/editor.js.
+    seen = {needle: color_of(page, needle) for needle in ("% a remark", "\\section", "\\textbf")}
+    assert seen == {"% a remark": "#6e7781", "\\section": "#0550ae", "\\textbf": "#0550ae"}, seen
+    assert plain not in seen.values(), plain
+    # One number per line, the empty last one included.
+    numbers = page.locator(".cm-lineNumbers .cm-gutterElement:visible").all_inner_texts()
+    assert numbers == ["1", "2", "3", "4", "5"], numbers
+    # The brackets around the cursor, and the other places of a selected word.
+    select_text(page, "\\textbf{bold words}", collapse=True)
+    expect(page.locator(".cm-matchingBracket")).to_have_text(["{", "}"])
+    select_text(page, "words")
+    expect(page.locator(".cm-selectionMatch")).to_have_text(["words", "words"])
+    # A line typed as a comment turns grey while it is typed.
+    put_cursor_at_end_of(page, "The words end here.")
+    page.keyboard.press("Enter")
+    page.keyboard.type("% typed")
+    wait_until(lambda: color_of(page, "% typed") == "#6e7781", what="the typed comment's colour")
+    env.shot(page, "highlighting-1280")
+
+    env.open_editor(page, "colours.md")
+    seen = {needle: color_of(page, needle) for needle in ("Heading", "`code`", "Plain")}
+    assert seen == {"Heading": "#0550ae", "`code`": "#0a3069", "Plain": plain}, seen
+    ctx.close()
+    return "LaTeX, Markdown, line numbers, brackets and matches"
+
+
+@test
+def search_and_replace(env, browser):
+    before = "One model here.\nTwo Models there.\nA third model.\n"
+    env.put("alice", "replace.tex", before)
+    ctx = env.context(browser, "alice")
+    page = env.open_editor(env.page(ctx, "alice"), "replace.tex")
+    page.locator(".cm-line").first.click()
+    page.keyboard.press("Control+Home")
+    page.keyboard.press("Control+f")
+    panel = page.locator(".cm-panel.cm-search")
+    # Typed, not filled in, because the panel listens for keys. Ctrl+F put the
+    # cursor in its search field.
+    page.keyboard.type("model")
+    expect(page.locator(".cm-searchMatch")).to_have_count(3)
+    # Enter goes from one to the next and round again.
+    lines = []
+    for _ in range(4):
+        page.keyboard.press("Enter")
+        lines.append(cursor_line(page))
+    assert lines == [1, 2, 3, 1], lines
+    panel.get_by_label("Match case").check()
+    expect(page.locator(".cm-searchMatch")).to_have_count(2)
+    panel.get_by_role("textbox", name="Replace with").click()
+    page.keyboard.type("system")
+    panel.get_by_role("button", name="Replace all").click()
+    after = "One system here.\nTwo Models there.\nA third system.\n"
+    wait_until(lambda: env.file("alice", "replace.tex") == after, what="the replaced text on the server")
+    # Escape closes the panel, and one undo takes every replacement back.
+    panel.locator("[name=search]").press("Escape")
+    expect(panel).to_have_count(0)
+    page.keyboard.press("Control+z")
+    wait_until(lambda: env.file("alice", "replace.tex") == before, what="the undo on the server")
+    ctx.close()
+
+
+@test
+def undo_leaves_the_others_text(env, browser):
+    env.put("alice", "undo.tex", "Line of Alice.\nLine of Bob.\n")
+    ca, cb = env.context(browser, "alice"), env.context(browser, "bob")
+    a = env.open_editor(env.page(ca, "alice"), "undo.tex")
+    b = env.open_editor(env.page(cb, "bob"), "undo.tex")
+    put_cursor_at_end_of(a, "Line of Alice.")
+    a.keyboard.type(" Hers.")
+    put_cursor_at_end_of(b, "Line of Bob.")
+    b.keyboard.type(" His.")
+    both = "Line of Alice. Hers.\nLine of Bob. His.\n"
+    wait_until(lambda: editor_text(a) == both and editor_text(b) == both, what="both edits in both editors")
+    # Bob typed last, and Alice's undo still takes back what she typed.
+    without = "Line of Alice.\nLine of Bob. His.\n"
+    a.keyboard.press("Control+z")
+    wait_until(lambda: editor_text(a) == without and editor_text(b) == without, what="the undo in both editors")
+    # There is nothing more of hers to undo.
+    a.keyboard.press("Control+z")
+    a.wait_for_timeout(200)
+    assert editor_text(a) == without, editor_text(a)
+    a.keyboard.press("Control+y")
+    wait_until(lambda: env.file("alice", "undo.tex") == both, what="the redo on the server")
+    ca.close()
+    cb.close()
+
+
+@test
+def editing_keys(env, browser):
+    env.put("alice", "keys.tex", "\\begin{itemize}\n\\item one\n\\item two\n\\end{itemize}\n")
+    ctx = env.context(browser, "alice")
+    page = env.open_editor(env.page(ctx, "alice"), "keys.tex")
+    text = lambda: editor_text(page)
+    # Tab indents the selected lines and Shift+Tab takes that back.
+    select_text(page, "\\item one\n\\item two")
+    page.keyboard.press("Tab")
+    indented = "\\begin{itemize}\n  \\item one\n  \\item two\n\\end{itemize}\n"
+    wait_until(lambda: text() == indented, what="the indented lines")
+    page.keyboard.press("Shift+Tab")
+    wait_until(lambda: "\n\\item one\n\\item two\n" in text(), what="the lines without the indent")
+    page.keyboard.press("Tab")
+    wait_until(lambda: text() == indented, what="the indented lines again")
+    # A new line keeps the indent of the one before.
+    put_cursor_at_end_of(page, "\\item two")
+    page.keyboard.press("Enter")
+    page.keyboard.type("three")
+    wait_until(lambda: "  \\item two\n  three\n" in text(), what="the indent of the new line")
+    # Alt+Up moves the line, Shift+Alt+Down copies it, Ctrl+Shift+K deletes the
+    # copy. The K is a capital, as a browser reports it with Shift held.
+    page.keyboard.press("Alt+ArrowUp")
+    wait_until(lambda: "  three\n  \\item two\n" in text(), what="the moved line")
+    page.keyboard.press("Shift+Alt+ArrowDown")
+    wait_until(lambda: "  three\n  three\n  \\item two\n" in text(), what="the copied line")
+    page.keyboard.press("Control+Shift+K")
+    after = "\\begin{itemize}\n  \\item one\n  three\n  \\item two\n\\end{itemize}\n"
+    wait_until(lambda: env.file("alice", "keys.tex") == after, what="the text without the copy on the server")
+    ctx.close()
+
+
+@test
+def clipboard(env, browser):
+    source = "First line with Grüße 🎉\n  \\emph{indented}\nLast line\n"
+    env.put("alice", "from.tex", source)
+    env.put("alice", "to.tex", "Before.\n")
+    ctx = env.context(browser, "alice")
+    page = env.open_editor(env.page(ctx, "alice"), "from.tex")
+    page.locator(".cm-line").first.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Control+c")
+    # The other file opens in the same page, so the clipboard crosses files.
+    page.locator(".editor-tree-body .tree-row[data-path='to.tex'] a").click()
+    expect(page.locator(".cm-line").first).to_have_text("Before.")
+    page.locator(".cm-line").first.click()
+    page.keyboard.press("Control+End")
+    page.keyboard.press("Control+v")
+    wait_until(lambda: env.file("alice", "to.tex") == "Before.\n" + source, what="the pasted text on the server")
+    select_text(page, "Before.\n")
+    page.keyboard.press("Control+x")
+    wait_until(lambda: env.file("alice", "to.tex") == source, what="the cut on the server")
+    assert env.file("alice", "from.tex") == source
+    ctx.close()
+
+
+@test
+def long_file(env, browser):
+    count = 6000
+    env.put("alice", "long.tex", "".join(f"Sentence number {i} of a long chapter.\n" for i in range(1, count + 1)))
+    ctx = env.context(browser, "alice")
+    page = env.open_editor(env.page(ctx, "alice"), "long.tex")
+    # Only the lines near the window are in the page.
+    drawn = page.locator(".cm-line").count()
+    assert 20 < drawn < 300, f"{drawn} lines are drawn"
+    page.locator(".cm-line").first.click()
+    page.keyboard.press("Control+End")
+    expect(page.locator(".cm-line", has_text=f"Sentence number {count} of")).to_be_visible()
+    expect(page.locator(".cm-lineNumbers .cm-gutterElement", has_text=str(count)).first).to_be_visible()
+    t0 = time.monotonic()
+    page.keyboard.type("The end.")
+    wait_until(lambda: (env.file("alice", "long.tex") or "").endswith(f"{count} of a long chapter.\nThe end."),
+               what="the last line on the server")
+    took = time.monotonic() - t0
+    page.keyboard.press("Control+Home")
+    expect(page.locator(".cm-line", has_text="Sentence number 1 of")).to_be_visible()
+    ctx.close()
+    return f"{drawn} of {count} lines drawn, typed at the end in {took * 1000:.0f} ms"
+
+
 PAPER = r"""\documentclass{article}
 \begin{document}
 \section{Introduction}
@@ -1277,12 +1468,12 @@ def pdf_pane(env, browser):
     page.unroute(re.compile(r"/compile$"))
     expect(status).to_have_text(re.compile(r"^Compiled in"), timeout=60000)
 
-    # Recompile from scratch asks for a clean build.
+    # Recompile from scratch asks for a clean build. The compile of the second
+    # edit may still be asked for after this point, so look for the clean one.
     bodies.clear()
     page.get_by_label("Compile options").click()
     page.get_by_role("menuitem", name="Recompile from scratch").click()
-    wait_until(lambda: seen(bodies), what="the clean compile")
-    assert bodies[0]["clean"] is True
+    wait_until(lambda: any(b["clean"] is True for b in seen(bodies)), what="the clean compile")
     expect(status).to_have_text(re.compile(r"^Compiled in"), timeout=60000)
     page.remove_listener("request", on_request)
 
@@ -1325,6 +1516,8 @@ def synctex(env, browser):
     ctx = env.context(browser, "alice")
     page = env.open_editor(env.page(ctx, "alice"), "main.tex", project=paper)
     expect(page.locator(".pdf-status")).to_have_text(re.compile(r"^Compiled in"), timeout=90000)
+    # The status says so before the PDF is loaded. The spinner goes when it is.
+    expect(page.locator(".pdf-message")).to_be_hidden(timeout=20000)
     # From the text to the PDF: the cursor's line is marked.
     put_cursor_at_end_of(page, "Forward search lands")
     target = cursor_line(page)
@@ -1503,6 +1696,7 @@ def main():
             print("Errors in the browsers' consoles:")
             for e in env.errors:
                 print(f"  {e}")
+            failed += 1
     finally:
         env.stop()
     sys.exit(1 if failed else 0)

@@ -9,8 +9,8 @@
 FROM texlive/texlive:TL2025-historic@sha256:3d914d7a71f700f1f77a6f4a4b357f05254218befd0e2c3fed14e872475f63c5
 
 # pandoc turns a Markdown main file into LaTeX (docs/DESIGN.md §14,
-# Markdown). Its static release build, pinned by version and checksum. The
-# tests in CI use the same one (.github/workflows/tests.yml).
+# Markdown). Its static release build, pinned by version and checksum. CI
+# reads both from here (.github/actions/pandoc).
 ARG PANDOC_VERSION=3.13
 ARG TARGETARCH
 

@@ -8,6 +8,11 @@
 # release, so an update of Electron or of an action shows on every system
 # before the merge, and not only after it in a failed release.
 #
+# Dependabot's minor and patch updates merge themselves in the job `merge` once
+# these builds and the required checks of tests.yml have passed. GitHub starts
+# no workflow for a push made with the workflow's own token, so `merge` starts
+# the release on main itself.
+#
 # The version is VERSION plus the run number (0.1.0.42), like the CLI's. The
 # app itself says VERSION, and the run number is its build number (macOS
 # CFBundleVersion, Windows FileVersion) and the release tag desktop-0.1.0.42.
@@ -103,6 +108,42 @@ jobs:
           if-no-files-found: error
           # A pull request's installers are only a check. 0 is the default.
           retention-days: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+
+  merge:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      # To start the release, and to read the checks.
+      actions: write
+      checks: read
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+    steps:
+      - name: Read what the pull request updates
+        id: meta
+        uses: dependabot/fetch-metadata@v3
+      # Not `gh pr merge --auto`, because the release can only start once the
+      # merge has happened. --match-head-commit merges what was built here.
+      - name: Merge after the required checks and start the release
+        if: >-
+          steps.meta.outputs.package-ecosystem == 'npm_and_yarn' &&
+          steps.meta.outputs.directory == '/electron' &&
+          contains(fromJSON('["version-update:semver-patch", "version-update:semver-minor"]'), steps.meta.outputs.update-type)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh pr checks "$PR_URL" --required --watch --fail-fast
+          gh pr merge "$PR_URL" --squash --match-head-commit "$HEAD_SHA"
+          gh workflow run desktop.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   release:
     if: github.event_name != 'pull_request'

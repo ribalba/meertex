@@ -10,13 +10,17 @@
 # start the workflows that run on a push to main, because GitHub starts none
 # for a push made with the workflow's own token.
 #
-# Only the server's Python packages (requirements.txt) are merged this way.
+# The server's Python packages (requirements.txt) and the browser editor's
+# libraries (tools/editor) are merged here. The job `editor` in tests.yml
+# drives the editor in a browser, so an update that breaks it is not merged.
+#
+# The desktop app is merged by the job `merge` in desktop.yml, because it has to
+# wait for that workflow's builds and start the release afterwards.
+#
 # These stay open for a person.
 #   - Majors, because they are the ones to read.
-#   - The CLI and the desktop app. Merging one publishes a release (cli.yml,
-#     desktop.yml), and a merge by this workflow would not start it.
-#   - The editor. Its test only checks that the bundle is up to date, and no
-#     test opens it in a browser.
+#   - The CLI. Merging it publishes a release (cli.yml), and a merge by this
+#     workflow would not start it.
 #   - Images, because the tests do not run in them.
 #   - GitHub Actions, because the workflow's own token may not change workflow
 #     files.
@@ -42,8 +46,8 @@ jobs:
         uses: dependabot/fetch-metadata@v3
       - name: Switch on auto-merge
         if: >-
-          steps.meta.outputs.package-ecosystem == 'pip' &&
-          steps.meta.outputs.directory == '/' &&
+          contains(fromJSON('["pip /", "npm_and_yarn /tools/editor"]'),
+            format('{0} {1}', steps.meta.outputs.package-ecosystem, steps.meta.outputs.directory)) &&
           contains(fromJSON('["version-update:semver-patch", "version-update:semver-minor"]'), steps.meta.outputs.update-type)
         run: gh pr merge --auto --squash "$PR_URL"
         env:

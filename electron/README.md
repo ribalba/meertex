@@ -74,8 +74,9 @@ Developer ID, and a quiet Windows install a code signing certificate. Both go
 in as repository secrets ([electron.build/code-signing](https://www.electron.build/code-signing)).
 
 Dependabot (`.github/dependabot.yml`) opens a pull request when Electron or
-electron-builder has a new version. Merging it changes `electron/`, so the
-workflow publishes a new release.
+electron-builder has a new version. A minor or patch update merges itself once
+the builds and the tests pass, and the workflow then publishes a new release. A
+major waits for a person.
 
 ## How sign-in works
 
@@ -160,6 +161,4 @@ start over. Started from a Claude Code terminal, the app keeps that session's
 variables away from the agent.
 
 The app icon is `build/icon.png` (1024x1024), scaled up from the 512 px logo in
-`app/static/img/logo-512.png`. A larger original would make it sharper. Code
-signing and notarization are not configured. Add your certificates for
-distributable macOS builds.
+`app/static/img/logo-512.png`. A larger original would make it sharper.
