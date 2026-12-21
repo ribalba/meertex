@@ -76,8 +76,8 @@ app = FastAPI(title="meertex", version=VERSION, lifespan=lifespan)
 # Coolify's Traefik terminates TLS. Trust its X-Forwarded-* so request.url and
 # the client address are the real ones.
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
-# The editor's bundle is 430 KB and 140 KB compressed. Traefik passes
-# responses through as they are, so the app compresses them itself. A git
+# The editor's bundle is about 500 KB, and a third of that compressed. Traefik
+# passes responses through as they are, so the app compresses them itself. A git
 # pack is compressed already, and gzip would hold back its progress lines.
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6,
                    exclude_content_types=(*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/x-git-upload-pack-result"))

@@ -1,10 +1,10 @@
 # Deploying meertex with Coolify
 
-This deploys meertex, Postgres, the server and the compile service, as one
-Coolify resource from [`docker-compose.coolify.yml`](docker-compose.coolify.yml).
-Coolify's Traefik terminates TLS in front of the server and passes the sync
-WebSockets through. The database and the compile service are not reachable
-from outside the host at all.
+This deploys meertex as one Coolify resource from
+[`docker-compose.coolify.yml`](docker-compose.coolify.yml): the server, Postgres,
+the compile service and the spelling checker. Coolify's Traefik terminates TLS in
+front of the server and passes the sync WebSockets through. The other three are
+not reachable from outside the host at all.
 
 ## What you need
 

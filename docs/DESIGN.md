@@ -12,20 +12,6 @@ a second, and coauthors see and edit the current state. Every paper carries
 its conference, its deadlines and its fixed versions (submission, rebuttal,
 revisions, camera-ready).
 
-It is built in three phases.
-
-| Phase | Contents |
-| --- | --- |
-| 1 | Accounts, folders, projects, dates and their questions, versions, the live document with git history, the sync protocol, the token API, the web app for all of that, the CLI with the sync client, the new-paper skill. |
-| 2a | The browser editor (§10, The browser editor). Built. |
-| 2b | The compile service and the PDF view, latexdiff between versions (§14). |
-| 3 | GitHub-style reviews (§13). |
-
-Phases 2b and 3 are being built.
-
-Sections marked *(phase 2b)* or *(phase 3)* describe what is planned and are
-not built yet.
-
 ## 1. Stack and conventions
 
 meerpad's stack and habits, so the apps look and run alike.
@@ -34,7 +20,8 @@ meerpad's stack and habits, so the apps look and run alike.
   process with one worker, because the live documents (§8) are held in
   memory. Coolify runs one container of it.
 - The web app is static HTML, CSS and plain JavaScript modules under
-  `app/static`, with no build step.
+  `app/static`, with no build step. Only the editor's libraries are built
+  (§10, The browser editor).
 - Naive UTC datetimes everywhere inside (`models.utcnow()`), ISO 8601 with
   `Z` at the API boundary.
 - Ids are UUID4 strings.
@@ -118,7 +105,7 @@ A project has members. Each member has one role.
 | --- | --- |
 | `owner` | Everything, including deleting the project and managing members. There is exactly one owner. |
 | `editor` | Edit files and metadata, answer questions, create versions, invite reviewers and viewers. |
-| `reviewer` | Read everything, and review (phase 3). |
+| `reviewer` | Read everything, and review (§13). |
 | `viewer` | Read everything. |
 
 Inviting is by email (`POST /api/projects/{ref}/members {email, role}`). An
@@ -317,7 +304,7 @@ an account. They see the chart and nothing else of meertex.
 | `template` | string | `acmart sigconf`, `IEEEtran conference`, `llncs`. |
 | `review_model` | string | `double-blind`, `single-blind`, `open` or empty. |
 | `notes` | text | Markdown, anything else from the CFP or our own. |
-| `main_file` | string | Default `main.tex`. The compile entry point (phase 2b) and the base of the ignored output PDF (§10). |
+| `main_file` | string | Default `main.tex`. The compile entry point (§14) and the base of the ignored output PDF (§10). |
 | `outcome` | enum or null | `accepted`, `rejected`, `revision`, `withdrawn`, `not_submitted`. Null while nothing is decided. |
 | `outcome_at` | datetime | When the outcome was set. |
 | `labels` | list of strings | Free labels (`green-software`, `with-arne`). |
@@ -381,7 +368,7 @@ files into the live document as one snapshot.
   fails, the paper it just made is deleted again, so a failed upload leaves
   nothing behind.
 
-After an answer of the assistant (§21) the new-paper form has a fourth
+After an answer of the assistant (§21) the new-paper form has one more
 start, **the venue's format**. It is the `main.tex` the assistant wrote for
 the venue's class, and an empty `refs.bib`. The form creates the paper empty
 and writes the two files through the files API (§11). The first
@@ -716,8 +703,8 @@ a row with `id, project_id, number, kind, label, tag, commit, date_id, note, pdf
   live document.
 - `label` and `note` can be edited later. `kind`, `tag` and `commit` cannot.
 - The PDF that was actually handed in can be attached
-  (`PUT .../versions/{id}/pdf`). It is stored as a blob (§8). In phase 2b the
-  server also compiles one for every version.
+  (`PUT .../versions/{id}/pdf`). It is stored as a blob (§8). The server
+  also compiles one for every version (§14).
 - Only the owner can delete a version. The tag goes, the commit stays in the
   history.
 
@@ -748,7 +735,8 @@ Y.Doc
   rename are not lost.
 - Deleting a file removes its entry from `files`.
 - A path is relative, uses `/`, has no empty, `.` or `..` segment, does not
-  start with `.meertex/` and is at most 1024 bytes.
+  start with `.meertex/` or `.git/`, has no backslash or NUL, and is at most
+  1024 bytes.
 - Two entries can end up with the same path when two people create the same
   file offline. The entry with the lowest id keeps the path. Every other one
   is written out as `<stem>.conflict-<first 8 chars of id><suffix>`.
@@ -786,7 +774,7 @@ only meertex writes.
   a commit, whichever comes first. It also runs on demand for a version and
   when a room unloads.
 - The commit message names who edited since the last snapshot
-  (`Edits by didi@example.com, API`). The author is `meertex <meertex@localhost>`.
+  (`Edits by anna@example.com, didi@example.com`). The author is `meertex <meertex@localhost>`.
 - Versions are git tags (§7).
 - Git runs as a subprocess with an argument list, never through a shell,
   with `--` before paths.
@@ -809,7 +797,8 @@ clone has every snapshot on `main` and every version as a tag.
   that does not exist. Errors are text/plain, which git prints as
   `remote: ...` lines.
 - The address takes the paper's name or id, with or without `.git`. A name
-  that matches more than one paper is 409. `GET /p/<name>.git` in a browser
+  that matches more than one paper means your own when exactly one is yours,
+  and is 409 otherwise. `GET /p/<name>.git` in a browser
   goes on to `/p/<name>`.
 - Before it lists the refs, a clone or fetch commits the edits that are not
   in a snapshot yet, so it gets the files as they are now. A paper whose room
@@ -845,9 +834,10 @@ pycrdt's `Provider` both work unchanged.
 - Close codes are `4001` (not signed in), `4004` (no such project, or not a
   member, also sent to open connections of someone who was just removed),
   `4009` (your role changed, connect again), `4400` (a message that is not
-  valid) and `1013` (the client stopped reading and 128 MB piled up for it,
-  connect again). Clients stop on 4001, 4004 and 4400 and reconnect on
-  anything else.
+  valid), `1012` (the server restarts, connect again) and `1013` (the client
+  stopped reading and 128 MB piled up for it, connect again). The browser
+  stops on 4001, 4004 and 4400 and reconnects on anything else. The CLI always
+  tries again, on 4001 and 4004 only once a minute.
 - Awareness states (cursors and names) are passed on with their `user`
   field's `name` and `email` replaced by the signed-in person's, so nobody
   can show up as someone else.
@@ -861,11 +851,12 @@ pycrdt's `Provider` both work unchanged.
 `Y.Text` with y-codemirror.next, so every keystroke is a CRDT edit like the
 sync client's, and other people's cursors show with their names (awareness).
 
-- The libraries come as one vendored ES module,
-  `app/static/vendor/editor/editor.js`, built by `make editor` from
-  `tools/editor/` (exact versions, one copy of yjs). The app itself keeps no
-  build step. The server compresses responses, which takes the bundle from
-  430 KB to 140 KB.
+- The libraries come as one ES module, `app/static/vendor/editor/editor.js`,
+  built from `tools/editor/` (exact versions, one copy of yjs) by the
+  Dockerfile, and by `make editor` for a native server. It is not in git, so an
+  update changes only `package.json` and the lock. The app itself keeps no
+  build step. The server compresses responses, which makes the bundle about a
+  third of its size.
 - The page uses y-websocket's `WebsocketProvider` with
   `resyncInterval: 15000`. y-websocket drops a connection that received
   nothing for 30 s, and a person alone on a paper receives nothing else.
@@ -1035,11 +1026,12 @@ edits keep arriving. Release sends everything that was held in one go.
 
 ## 11. HTTP API
 
-Every route under `/api` takes the session cookie or the API token, except
-sign-in and the shared timeline (§3, Sharing the timeline). `{ref}` is a
-project's id or its name. A name is looked up among
-the projects you can see. A name that matches more than one is 409, with the
-candidates in `detail`. Errors are `{detail}`. A refused write is 422 with
+Every route under `/api` takes the session cookie or the API token. Sign-in,
+`GET /api/version` and the shared timeline (§3, Sharing the timeline) need
+neither, and the two `api-token` routes take only the cookie. `{ref}` is a
+project's id or its name. A name is looked up among the projects you can see.
+A name that matches more than one means your own when exactly one is yours, and
+is 409 otherwise, with the candidates in `detail`. Errors are `{detail}`. A refused write is 422 with
 the reason.
 
 ### Object shapes
@@ -1048,7 +1040,8 @@ Every route returns these shapes. Datetimes are ISO 8601 UTC with `Z`.
 
 ```text
 user      {id, email, name, timezone, api_token, naming_pattern, writing_days,
-           reminders, reminder_days, reminder_hour, avatar_url, created_at}
+           reminders, reminder_days, reminder_hour, mention_mails,
+           avatar_url, instance_admin, created_at}
 person    {id, email, name, avatar_url}
 folder    {id, name, parent_id, path, position}
 date      {id, kind, label, due_at, tz, date_only, local, passed, seconds_left,
@@ -1081,11 +1074,12 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
   default), `cli` or `desktop` (§2, Accounts).
 - `POST /api/auth/verify-code {email, code}`
 - `GET /api/auth/callback?token=` is the page with the "Sign in" button. It
-  is 400 for a used-up or expired link and never signs in.
+  is 400 for an expired or cancelled link and never signs in.
 - `POST /api/auth/callback` with the form field `token` signs in and
   answers 303 to where the link lands.
 - `GET/PATCH /api/auth/me`. `PATCH` takes `name`, `timezone`, `naming_pattern`, `writing_days`,
-  `reminders`, `reminder_days`, `reminder_hour` (§5, Reminders).
+  `reminders`, `reminder_days`, `reminder_hour` (§5, Reminders) and
+  `mention_mails` (§13, Mentions).
 - `PUT /api/auth/me/avatar` with the picture as the body, `DELETE /api/auth/me/avatar`.
   Both answer with the user (§2, Profile picture).
 - `GET /api/avatars/{name}`
@@ -1103,7 +1097,7 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
 ### Projects
 
 - A **summary** is
-  `{id, name, title, paper, conference, year, track, outcome, labels, archived, planned, role, folder_id, folder_path, next_date, question_count, open_threads, writing_days, own_writing_days, writing, reminders_muted, updated_at, url}`.
+  `{id, name, title, paper, conference, year, track, outcome, labels, archived, planned, role, folder_id, folder_path, next_date, question_count, open_threads, writing_days, own_writing_days, writing, starred, reminders_muted, updated_at, url}`.
   `question_count` is how many questions are waiting. `reminders_muted` says
   *you* muted the reminder mails for it (§5, Reminders). `folder_id` and
   `folder_path` are where *you* put it (null and `""` at the top level). `url` is
@@ -1164,11 +1158,12 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
 
 ### Members
 
-- `GET /api/projects/{ref}/members` returns `[{user_id, email, name, role, added_at}]`.
+- `GET /api/projects/{ref}/members` returns the paper's `member` list.
 - `POST /api/projects/{ref}/members {email, role}`. Editors can add
   `reviewer` and `viewer`. Only the owner can add `editor`.
 - `PATCH /api/projects/{ref}/members/{user_id} {role}` and `DELETE`. Owner
-  only. The owner cannot be removed or changed.
+  only, but a member may `DELETE` themselves. The owner cannot be removed or
+  changed.
 - `GET /api/people` returns `[{user_id, email, name, papers}]`, everyone who
   shares a paper with you, those on the most papers with you first. "Add
   someone" suggests their emails.
@@ -1217,9 +1212,8 @@ diff      {from, to, files: [{path, old_path, status, binary, diff}]}
 - `GET /api/projects/{ref}/zip?ref=live` downloads the files as a zip,
   named `<name>-<ref>.zip`.
 - `GET /api/projects/{ref}/diff?from=<ref>&to=<ref>&word=false` returns
-  `{files: [{path, status, diff}]}` with `status` one of `added`, `deleted`,
-  `modified`, `renamed`. `word=true` gives a word diff, which is what LaTeX
-  paragraphs need.
+  a `diff` with `status` one of `added`, `deleted`, `modified`, `renamed`.
+  `word=true` gives a word diff, which is what LaTeX paragraphs need.
 - `GET /api/projects/{ref}/search?q=<regex>&ref=live` searches the text
   files, see Search below.
 - `GET /api/projects/{ref}/history?limit=50` returns
@@ -1313,7 +1307,7 @@ Projects are addressed by name or id.
 | `meertex projects [--outcome O] [--label L] [--folder F] [--q TEXT] [--year Y] [--conference C] [--starred] [--sort S] [--archived \| --all]` | The project list with countdowns. `--archived` shows only archived projects, `--all` both. `--starred` shows only the ones you starred. `--sort` is `date`, `updated`, `created`, `name` or `year`. |
 | `meertex show <project>` | One project with its dates, questions and versions. |
 | `meertex new --title T --conference C --year Y [--paper P] [--date kind=YYYY-MM-DD[THH:MM][@tz]]... [--set field=value]... [--folder F] [--from-json FILE] [--starter ID \| --zip FILE] [--checkout [DIR]] [--dry-run]` | Creates a project and, with `--checkout`, checks it out into `~/papers/<name>` (or DIR). `--from-json` takes the body of `POST /api/projects`. `--starter` is `empty`, `basic` or a template id (`meertex templates`). `--zip` imports a publisher's template zip (§4, Starting files). When the import fails, the project is deleted again. |
-| `meertex fork <project> [same flags as new]` | Resubmission to another venue (`POST /api/projects/{ref}/fork`), with `--checkout` like `new`. |
+| `meertex fork <project> [same flags as new, without --starter, --zip and --planned]` | Resubmission to another venue (`POST /api/projects/{ref}/fork`), with `--checkout` like `new`. |
 | `meertex link <dir> [--project P]` | Turns an existing folder into a checkout. Without `--project` it creates one from the folder's contents (asks for the fields it needs). With `--project` the project must be empty. |
 | `meertex checkout <project> [DIR]` | Writes the project into DIR (default `~/papers/<name>`), which must be empty or missing, and registers it. |
 | `meertex sync [DIR...] [--once] [--hold]` | The sync client (§10). `--hold` holds the given or current checkouts first. |
@@ -1562,10 +1556,9 @@ for.
 
 ### Mentions
 
-A comment, a reply, the note of a resolve, an accept or a reopen, and the
-summary of a submitted review can mention the paper's members, as on GitHub. The person
-mentioned gets a mail, unless they turned that off. The code is in
-`app/mentions.py`.
+A comment, a reply and the note of a resolve, an accept or a reopen can mention
+the paper's members, as on GitHub. The person mentioned gets a mail, unless they
+turned that off. The code is in `app/mentions.py`.
 
 - **What counts.** `@` and a member's name or email, compared ignoring case.
   The `@` must not follow a letter, a digit or `_`, so an email address in
@@ -1683,8 +1676,9 @@ commands are in `cli/meertex/cmd_reviews.py`.
   the editor's LaTeX colours, its threads under their lines, and the PDF of
   that commit next to it. Like the editor, the two fill the window below the
   review's header, each scrolling on its own, with a divider between them.
-  Selecting text, or double-clicking the PDF (SyncTeX finds the line), opens a
-  comment box with an optional suggestion. Its one "Comment" button adds to
+  Selecting text and pressing the "Comment" button that appears, or
+  double-clicking the PDF (SyncTeX finds the line), opens a comment box with an
+  optional suggestion. Its one "Comment" button adds to
   this review when it is yours, to your open review of the same commit when
   you have one, and makes a single comment otherwise. Cancel sits on the
   left, "Suggest a change" and "Comment" together on the right. The
@@ -1721,7 +1715,7 @@ commands are in `cli/meertex/cmd_reviews.py`.
 - The project summary's `open_threads` counts the project's open threads,
   for the Reviews tab's counter and the overview.
 
-## 14. Compiling *(phase 2b)*
+## 14. Compiling
 
 A container of its own compiles LaTeX. The server never runs TeX.
 
@@ -1765,7 +1759,8 @@ A container of its own compiles LaTeX. The server never runs TeX.
   and returns `{job_id, status, duration_ms, log}`. `status` is `success` (a
   PDF without errors), `errors` (a PDF, but TeX or latexmk reported errors),
   `failure` (no PDF) or `timeout`. An upload with absolute paths, `..`, links
-  or device files, or above the size caps, is refused with 400.
+  or device files, or above the unpacked size caps, is refused with 400, and a
+  body over the upload limit with 413.
 - A compile from an open editor runs in the paper's **workspace** instead of
   a fresh folder, named by the project's id. `POST /workspaces/{id}/prepare
   {files: {path: sha256}, clean?}` removes everything that is not one of those
@@ -1802,7 +1797,7 @@ A container of its own compiles LaTeX. The server never runs TeX.
 - biber is Perl as well. latexmk runs it through a guard that reads the
   `.bcf` and refuses a bibliography that is absolute, has `..` or is a URL,
   and biber runs with `--noconf`. The main file's name is limited to letters,
-  digits, spaces and `. , + = @ -`, because latexmk hands it to a shell.
+  digits, spaces and `_ . , + = @ -`, because latexmk hands it to a shell.
 
 ### Markdown
 
@@ -1923,7 +1918,7 @@ It exits 0 on `success` and 1 otherwise.
 
 ### In the editor
 
-- A PDF pane next to the text (PDF.js, vendored like the editor bundle),
+- A PDF pane next to the text (PDF.js, built like the editor bundle),
   with zoom, page count and download. It keeps its scroll position when the
   PDF is replaced.
 - Compiling on Ctrl/Cmd-Enter, on the Recompile button, and on its own 400 ms
@@ -2018,9 +2013,9 @@ limit was read. Nothing is stored and the server does not read the PDF.
 ## 15. Deployment
 
 Coolify deploys `docker-compose.coolify.yml` (meerpad's layout). It holds
-`db` (postgres:18), `web` (the server, with git installed) and `compile`
-(TeX Live, §14), which runs as an unprivileged user with a read-only root,
-no capabilities and memory, CPU and process limits. Locally `compile` sits on
+`db` (postgres:18), `web` (the server, with git installed), `languagetool`
+(§17) and `compile` (TeX Live, §14). `compile` runs as an unprivileged user
+with a read-only root, no capabilities and memory, CPU and process limits. Locally `compile` sits on
 an internal network without internet access. On Coolify it shares the
 project network, because custom networks fight Coolify's routing. Nothing a
 job runs opens a connection: no shell escape, and biber only through a guard
@@ -2047,10 +2042,10 @@ document.
 | `REFERENCES_CLAUDE_MODEL` | `claude-opus-5-5`, the model of the claim check. |
 | `ASSISTANT_CLAUDE_MODEL` | `claude-opus-5-5`, the model of the assistant. It has to be Claude 4.6 or newer. |
 | `ASSISTANT_DAILY_PER_ACCOUNT`, `ASSISTANT_DAILY_TOTAL` | 10 and 200. Requests to the assistant within 24 hours, for one account and for the whole server. 0 in either turns it off. |
-| `GRAMMAR_URL` | The LanguageTool server (§17). The compose files point it at their `languagetool` service. Empty turns the check off. |
+| `GRAMMAR_URL` | The LanguageTool server (§17). The compose files point it at their `languagetool` service. Empty turns the check off, except on Coolify, where it means the bundled service. |
 | `GRAMMAR_TIMEOUT_SECONDS`, `GRAMMAR_ALLOW_PUBLIC_HOSTS`, `GRAMMAR_MAX_CONCURRENT` | 20, `false`, 3 (§17, The checker). |
 | `LANGUAGETOOL_MEMORY` | `1536m`, the `languagetool` container's limit. |
-| `TEMPLATES_REPO` | The git repository of the project templates (§4, Templates). The Coolify compose file defaults it to `https://github.com/ribalba/meertex-templates`. Empty reads `TEMPLATES_DIR` as it is. A private repository takes a token in the URL. |
+| `TEMPLATES_REPO` | The git repository of the project templates (§4, Templates). The compose files default it to `https://github.com/ribalba/meertex-templates`. Empty reads `TEMPLATES_DIR` as it is, except on Coolify, where it means the default. A private repository takes a token in the URL. |
 | `TEMPLATES_REF`, `TEMPLATES_DIR`, `TEMPLATES_REFRESH_MINUTES` | `main`, `DATA_DIR/templates`, 60. 0 pulls only at start. |
 
 Traefik passes WebSockets through without extra settings.
@@ -2219,8 +2214,8 @@ findings per fingerprint.
 | `year` | warning | The year is none of the record's years (issued, in print, online). |
 | `venue` | warning | `journal` or `booktitle` has no word in common with the record's venue, not even its acronym. A venue the entry names in `series` counts as matching. A record with several container titles (a book in a series) warns, without `record_value`, when the field matches none of them or names the same series as `series`. |
 | `differs` | warning | `volume`, `number` or `pages` differ from the record. |
-| `missing` | info | The record has a `doi`, `pages`, `volume`, `number` or `publisher` that the entry lacks. |
-| `suggest_doi` | info | The entry has no DOI, and the record that matched has one. |
+| `missing` | info | The record of the entry's DOI or arXiv id has `pages`, `volume`, `number` or `publisher`, the entry lacks it, and the usual styles print it for the entry's type. |
+| `suggest_doi` | info | The entry has no DOI, or one that is unknown or another work's, and the work that matched has one. |
 | `retracted` | error | The work was retracted or withdrawn (Crossref, with Retraction Watch's data). |
 | `corrected` | info | A correction or an erratum was published. |
 | `published` | info | The entry cites a preprint that has been published since. `record_value` is the published version's DOI. |
@@ -2255,7 +2250,8 @@ Claims are checked only when asked, because each one costs money.
   info for the rest. A claim is never an error.
 - A claim finding also has `path`, `line` and `verdict`. `value` is the
   sentence, `record_value` the passage and `message` the reason.
-- An entry without an abstract is not sent. Its sentences become claim
+- An entry with neither an abstract nor an open full text is not sent. Its
+  sentences become claim
   findings (info) with the verdict `no_source`.
 - One request per entry, through the official `anthropic` SDK, with
   `REFERENCES_CLAUDE_MODEL` (`claude-opus-5-5`), effort `medium`, a JSON
@@ -2281,7 +2277,8 @@ Each entry has the first status that applies.
 | `verified` | A record matched, or the link works. |
 | `unverified` | The run could not look anything up. |
 
-The References tab counts the entries that are `error` or `changed`.
+The References tab counts the entries that are `error`, `changed` or
+`warning`, the broken ones and the missing keys.
 
 ### Runs
 
@@ -2295,10 +2292,10 @@ The References tab counts the entries that are `error` or `changed`.
   a run starts.
 - Each service gets its own pace. Semantic Scholar and DBLP get one request
   a second, arXiv one every three seconds. A 429 or a server error is tried
-  again twice, after a pause. A service that fails three times in a row is
+  again twice (DBLP once), after a pause. A service that fails three times in a row is
   not asked again during that run, so an outage or a bot wall does not slow
   the whole run down. Requests carry
-  `User-Agent: meertex/<version> (<BASE_URL>; mailto:<REFERENCES_MAILTO>)`,
+  `User-Agent: meertex/<version> (+<BASE_URL>; mailto:<REFERENCES_MAILTO>)`,
   which puts them in Crossref's polite pool.
 - **Links are fetched carefully,** because anyone who can edit a `.bib`
   chooses them. Only `http` and `https`. The host must resolve to public
@@ -2392,7 +2389,7 @@ The commands are in `cli/meertex/cmd_refs.py`.
 
 | Command | |
 | --- | --- |
-| `meertex refs <project>` | Every entry with its status and findings, the missing keys and the last run. Exits 1 when an entry is `error` or `changed`. |
+| `meertex refs <project> [--all]` | The entries that need a look with their findings (`--all` lists the verified and checked ones too), the broken entries, the missing keys and the last run. Exits 1 when an entry is `error` or `changed` or cannot be parsed. |
 | `meertex refs <project> check [--claims] [--refresh]` | Starts a run, shows its progress and then prints like `refs`. |
 | `meertex refs <project> add <source> [--key K] [--path P] [--dry-run]` | Adds an entry and prints it. |
 | `meertex refs <project> mark <key>`, `unmark <key>` | The checked mark. |
@@ -2402,7 +2399,7 @@ The commands are in `cli/meertex/cmd_refs.py`.
 ### In the web app
 
 - The **References** tab (`/p/<name>/references`) sits between Reviews and
-  Settings, with the count of problems.
+  Agent, with the count of problems.
 - At the top are the last run (when, by whom, the progress while it runs),
   "Check references", "Check claims" (only with `claims_enabled`, and it
   says that it costs money) and "Add a reference". Without
@@ -2538,16 +2535,18 @@ A correct paper must stay quiet, so whatever is unclear becomes markup.
   `\item` reads as a bullet, so list items are not sentences.
 - Skipped environments are one markup item: verbatim, Verbatim, lstlisting,
   minted, comment, filecontents, tikzpicture, pgfpicture, tabular, tabular*,
-  tabularx, longtable, array, algorithmic and thebibliography (also
-  starred). `\begin` and `\end` of the others print nothing.
+  tabularx, longtable, array, algorithmic, thebibliography, IEEEkeywords,
+  keywords and CCSXML (also starred). `\begin` and `\end` of the others print nothing.
 - `~`, `\ `, `\,`, `\;`, `\quad`, `\qquad` and `\\` read as a space. `\%`
   and the other escaped characters as the character, `--` and `---` as
   dashes, two backticks and two quotes as quotation marks, `\ldots` as an
   ellipsis, `\LaTeX` as LaTeX, `\eg`, `\ie`, `\etal`, `\cf`, `\etc` as their
   words. Accents and letters compose (`\"a`, `\c{c}`, `\ss`).
-- Every other command prints nothing, with its `*`, `[..]` and `{..}`
-  arguments, and so does a brace that belongs to no command. Broken input
-  never raises, it only becomes more markup.
+- Every other command with arguments prints nothing, with its `*`, `[..]` and
+  `{..}`, and so do layout commands (`\centering`) and a brace that belongs to
+  no command. Any other command without arguments is taken for the paper's own
+  macro and reads as a number when its line has prose. Broken input never
+  raises, it only becomes more markup.
 
 ### Routes
 
@@ -2999,5 +2998,6 @@ request with the model, the number of pages and the tokens in and out.
 - The box then says how many fields and dates it filled in, lists the
   remarks under "To check" and links the pages that were read.
 - "Start with" gets "The venue's format" with the `main.tex` to look at,
-  already chosen, when there is one. The author kit's address shows under
+  when there is one. It is already chosen, unless a project template is made
+  for the venue's class, which is chosen then. The author kit's address shows under
   "A publisher's template", to download and choose there.

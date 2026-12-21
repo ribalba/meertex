@@ -65,7 +65,7 @@ Errors are `{detail}`.
 | Route | |
 | --- | --- |
 | `GET /healthz` | `{ok: true}`, without a token. |
-| `POST /jobs?main_file=main.tex&compiler=pdflatex` | The body is a tar.gz of the project. Returns `{job_id, status, duration_ms, log}`. `status` is `success` (a PDF without errors), `errors` (a PDF, but TeX or latexmk reported errors), `failure` (no PDF) or `timeout`. 400 when the upload is refused, 503 when no worker became free. |
+| `POST /jobs?main_file=main.tex&compiler=pdflatex` | The body is a tar.gz of the project. Returns `{job_id, status, duration_ms, log}`. `status` is `success` (a PDF without errors), `errors` (a PDF, but TeX or latexmk reported errors), `failure` (no PDF) or `timeout`. 400 when the upload is refused, 413 when it is over `COMPILE_MAX_UPLOAD_BYTES`, 503 when no worker became free. |
 | `POST /latexdiff?main_file=...&compiler=...` | The tar.gz holds two trees, `old/...` and `new/...`. `latexdiff --flatten` of the two main files replaces the new one, which is then compiled like a job. |
 | `POST /workspaces/{id}/prepare {files: {path: sha256}, clean?}` | Gets a paper's workspace ready and returns `{need: [path], token}`, the files that have to be uploaded. Everything that is not one of `files` is removed. `clean` forgets the build files. 400 for a path or hash it does not take. |
 | `POST /jobs?main_file=...&compiler=...&workspace=...&token=...` | Compiles in the workspace after `prepare`. The body is a tar.gz of the files in `need`. Also answers `status: cancelled` without a `job_id`. 409 when the token is gone, and the caller prepares again. |
@@ -202,7 +202,7 @@ exists. It cannot list a folder it was not given.
   `--noconf`, so a `biber.conf` in the project is not read. The refusal is a
   line starting with `meertex-compile: ` in the log, which the server lists as
   an error.
-- The main file's name holds only letters, digits, spaces and `. , + = @ -`,
+- The main file's name holds only letters, digits, spaces and `_ . , + = @ -`,
   because latexmk passes it to a shell in double quotes, where a backtick
   would run a command.
 - Every job runs in a process group of its own, which is killed when the
@@ -238,7 +238,7 @@ a `HOME` of its own. So the Dockerfile builds it once for all of them
 (`fmtutil-sys --byfmt xelatex`).
 
 pandoc is its static release build from GitHub (about 170 MB), pinned by
-`PANDOC_VERSION` and the archive's SHA-256 for amd64 and arm64. CI installs
-the same one. To move to a newer pandoc, change the version and both
-checksums in the Dockerfile and in `.github/workflows/tests.yml` (`gh api
+`PANDOC_VERSION` and the archive's SHA-256 for amd64 and arm64. CI reads both
+from the Dockerfile and installs the same one. To move to a newer pandoc, change
+the version and both checksums there (`gh api
 repos/jgm/pandoc/releases/tags/<version>` lists each asset's `digest`).
