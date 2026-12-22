@@ -291,6 +291,11 @@ def flashes(page: Page):
 # --- tests: starting and writing a review ------------------------------------------------------
 
 
+# The files of a review add the file they open to the address once it is
+# loaded, and a check of the address can come before or after that.
+OPENED = r"(\?path=[^&#]+)?"
+
+
 @test
 def start_review_on_a_version(env, browser):
     ctx = env.context(browser, "rita")
@@ -306,7 +311,7 @@ def start_review_on_a_version(env, browser):
     dialog.get_by_text(env.version["label"], exact=True).click()
     env.shot(page, "start-1280")
     dialog.get_by_role("button", name="Start review").click()
-    expect(page).to_have_url(re.compile(r"/reviews/[0-9a-f-]{36}/files$"))
+    expect(page).to_have_url(re.compile(rf"/reviews/[0-9a-f-]{{36}}/files{OPENED}$"))
     env.review = page.url.split("/reviews/")[1].split("/")[0]
     head = page.locator(".rv-head")
     expect(head).to_contain_text(env.version["tag"])
@@ -349,7 +354,7 @@ def discard_an_empty_review(env, browser):
     page.get_by_role("button", name="Start the first review").click()
     dialog.get_by_text(env.version["label"], exact=True).click()
     dialog.get_by_role("button", name="Start review").click()
-    expect(page).to_have_url(re.compile(r"/reviews/[0-9a-f-]{36}/files$"))
+    expect(page).to_have_url(re.compile(rf"/reviews/[0-9a-f-]{{36}}/files{OPENED}$"))
     gone, env.review = env.review, page.url.split("/reviews/")[1].split("/")[0]
     assert env.review != gone
     expect(page.locator(".rv-head .rv-discard")).to_be_visible()
@@ -381,11 +386,11 @@ def continue_your_review(env, browser):
     dialog = page.locator("dialog")
     dialog.get_by_text(env.version["label"], exact=True).click()
     dialog.get_by_role("button", name="Start review").click()
-    expect(page).to_have_url(re.compile(rf"/reviews/{env.review}/files$"))
+    expect(page).to_have_url(re.compile(rf"/reviews/{env.review}/files{OPENED}$"))
     expect(flashes(page)).to_contain_text("You have a review of this state already. Here it is.")
     env.go(page, "/reviews")
     resume.click()
-    expect(page).to_have_url(re.compile(rf"/reviews/{env.review}/files$"))
+    expect(page).to_have_url(re.compile(rf"/reviews/{env.review}/files{OPENED}$"))
     expect(page.locator("#RL4")).to_be_visible()
     with env.api("rita") as c:
         assert [r["id"] for r in c.get(env.url("/reviews")).json()] == [env.review]
