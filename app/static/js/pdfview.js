@@ -315,14 +315,17 @@ export function createPdfView(container, { onClick = null, onDoubleClick = null,
     onChange?.({ page: lastPage || 1, pages: pages.length, zoom, mode });
   }
 
-  // Where the view is, as a page and a fraction of it, to come back to after a change.
+  // Where the view is, as a page and a fraction of it, to come back to after a
+  // change. Above a page (the margin over the first one, or a gap) it is the
+  // distance to the page, because the margins do not grow with the zoom.
   function anchor() {
     if (!pages.length) return null;
     if (!onScreen()) return seen;
     const top = scroller.scrollTop;
     for (const [i, p] of pages.entries()) {
       if (p.el.offsetTop + p.el.offsetHeight + GAP > top) {
-        return { index: i, frac: Math.max(0, (top - p.el.offsetTop) / p.el.offsetHeight), left: scroller.scrollLeft / Math.max(1, scroller.scrollWidth) };
+        const into = top - p.el.offsetTop;
+        return { index: i, frac: Math.max(0, into / p.el.offsetHeight), above: Math.max(0, -into), left: scroller.scrollLeft / Math.max(1, scroller.scrollWidth) };
       }
     }
     return null;
@@ -331,7 +334,7 @@ export function createPdfView(container, { onClick = null, onDoubleClick = null,
   function restore(at) {
     if (!at) return;
     const p = pages[Math.min(at.index, pages.length - 1)];
-    scroller.scrollTop = p.el.offsetTop + at.frac * p.el.offsetHeight;
+    scroller.scrollTop = p.el.offsetTop - at.above + at.frac * p.el.offsetHeight;
     scroller.scrollLeft = at.left * scroller.scrollWidth;
   }
 

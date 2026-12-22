@@ -962,6 +962,13 @@ def pdf_selection_marks_the_source(env, browser):
     # The page does not scroll, so nothing can move the PDF with it.
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight"), "the Files view scrolls"
     before = review_pdf_scroll(page)
+    # At its very top, the PDF stays there while the window changes its width.
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"] - 120, "height": size["height"]})
+    page.wait_for_timeout(300)
+    page.set_viewport_size(size)
+    page.wait_for_timeout(300)
+    assert review_pdf_scroll(page) == before, (review_pdf_scroll(page), before)
     # Across the PDF's line break, which the source does not have.
     drag_in_pdf(page, "method", "shorter")
     wait_until(lambda: picked(page) == "method in far too many words and should be a lot shorter", timeout=10, what="the passage marked")
