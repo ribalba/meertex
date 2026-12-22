@@ -78,6 +78,15 @@ electron-builder has a new version. A minor or patch update merges itself once
 the builds and the tests pass, and the workflow then publishes a new release. A
 major waits for a person.
 
+electron-builder 26 pins `tar` 7, `minimatch` 10 and `semver` 7.7. All three
+have security holes that only newer majors or minors fix, so Dependabot cannot
+update them. `overrides` in `package.json` lifts them to the versions that
+electron-builder 27 uses. Remove the overrides together with the update to
+electron-builder 27. `plist` 3.1.0 stays. The fixed `plist` 5 is a new major
+that electron-builder was not written for, and electron-builder 27 still pins
+3.1.0. It only reads the plist files of Electron and of this build, on macOS.
+None of these tools end up in the app, which holds only the files under `files`.
+
 ## How sign-in works
 
 meertex signs you in with an emailed link and a code (meerpad's flow). In a

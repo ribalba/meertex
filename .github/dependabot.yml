@@ -2,9 +2,10 @@
 # (meerpad's file, with meertex's parts).
 #
 # This file turns on *version* updates. A weekly pass notices that a pin has
-# fallen behind and offers the bump. Security updates are a separate switch, in
-# Settings -> Code security, and they open a pull request the day an advisory
-# lands rather than waiting for Monday. Turn both on, because this file cannot.
+# fallen behind and offers the bump. Security updates open a pull request the
+# day an advisory lands rather than waiting for Monday. This file cannot switch
+# them on. They are on in Settings -> Code security, with Dependabot alerts,
+# which they need. GitHub leaves both off on a new repository.
 #
 # Minor and patch updates are grouped into one pull request per part, because
 # twenty separate ones a week is how a project learns to ignore them. Majors
