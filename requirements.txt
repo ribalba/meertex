@@ -1,6 +1,6 @@
 # meertex-server dependencies. meerpad's pins, plus the live document.
 fastapi==0.168.3
-starlette==1.11.0            # pinned directly, not left to FastAPI's range (see meerpad).
+starlette==1.11.2            # pinned directly, not left to FastAPI's range (see meerpad).
                             # >=1.3.1 is a floor (CVE-2025-62727, CVE-2026-54283).
 uvicorn[standard]==0.58.0   # [standard] brings the websockets implementation
 sqlalchemy==2.1.10
@@ -23,7 +23,7 @@ httpx==0.29.0
 # The file search (docs/DESIGN.md §11, Search). Unlike re it takes a timeout
 # and lets go of the GIL, so a pattern that backtracks forever cannot stall
 # the one worker.
-regex==2026.12.10
+regex==2026.12.19
 
 # The claim check of the references (docs/DESIGN.md §16, Claims).
 anthropic==2.23.0
