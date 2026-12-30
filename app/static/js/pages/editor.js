@@ -47,6 +47,7 @@ const SPELLCHECK_KEY = "meertex.editor.spellcheck";
 const PDF_KEY = "meertex.editor.pdf";
 const PDF_WIDTH_KEY = "meertex.editor.pdfwidth";
 const TREE_WIDTH_KEY = "meertex.editor.treewidth";
+const TREE_KEY = "meertex.editor.tree";
 // The folders open in the tree, per paper: FOLDERS_KEY.<project id>.
 const FOLDERS_KEY = "meertex.editor.folders";
 const PHONE = "(max-width: 767px)";
@@ -235,8 +236,18 @@ function layout(ctx) {
     open: (at) => openAt(ed, at),
     href: (path, line) => `${editorHref(ed.base, path)}#L${line}`,
   });
+  // On a wide screen an arrow hides the files and the outline, and one in the
+  // toolbar brings them back.
+  el.treeHide = h("button", {
+    type: "button", class: "btn-octicon editor-tree-hide", "aria-label": "Hide the sidebar", title: "Hide the files and the outline",
+    onclick: () => foldTree(ed, true),
+  }, icon("chevron-left"));
+  el.treeShow = h("button", {
+    type: "button", class: "btn-octicon editor-tree-show", "aria-label": "Show the sidebar", title: "Show the files and the outline",
+    onclick: () => foldTree(ed, false),
+  }, icon("chevron-right"));
   el.tree = h("nav", { class: "editor-tree", id: `tree-${ed.p.id}`, "aria-label": "Files of this paper" },
-    h("div", { class: "editor-tree-head" }, h("h2", { text: "Files" }), addMenu, el.upload,
+    h("div", { class: "editor-tree-head" }, h("h2", { text: "Files" }), addMenu, el.upload, el.treeHide,
       h("button", { type: "button", class: "btn-octicon editor-tree-close", "aria-label": "Back to the editor", onclick: () => showTree(ed, false) }, icon("x"))),
     el.treeBody, ed.outline.el);
   wireTree(ed);
@@ -317,7 +328,7 @@ function layout(ctx) {
 
   el.main = h("section", { class: "editor-main", "aria-label": "Editor" },
     h("div", { class: "editor-toolbar" },
-      el.filesBtn, el.path, el.note, el.status, el.presence, el.spell, ed.comments.button, ed.agent?.button, el.pdfBtn),
+      el.treeShow, el.filesBtn, el.path, el.note, el.status, el.presence, el.spell, ed.comments.button, ed.agent?.button, el.pdfBtn),
     ed.format.el,
     readOnly,
     h("div", { class: "editor-pane" }, el.host, el.other));
@@ -330,7 +341,7 @@ function layout(ctx) {
     class: "editor-divider editor-tree-divider", role: "separator", "aria-orientation": "vertical", "aria-label": "Width of the file tree",
     tabindex: "0", title: "Drag to change the width. A double-click gives the files their usual width.",
   });
-  el.shell = h("div", { class: `editor-shell${stored(PDF_KEY, "on") === "off" ? " pdf-off" : ""}` },
+  el.shell = h("div", { class: `editor-shell${stored(PDF_KEY, "on") === "off" ? " pdf-off" : ""}${stored(TREE_KEY, "on") === "off" ? " tree-off" : ""}` },
     el.tree, el.treeDivider, el.main, el.divider, el.pdfColumn);
   el.pdfColumn.style.flexBasis = `${Number(stored(PDF_WIDTH_KEY, "0.42")) * 100}%`;
   const treeWidth = Number(stored(TREE_WIDTH_KEY, ""));
@@ -1151,6 +1162,15 @@ function showMissing(ed, path) {
 function showTree(ed, on) {
   ed.el.shell.classList.toggle("show-tree", on);
   ed.el.filesBtn.setAttribute("aria-expanded", String(on));
+}
+
+// Hide or show the tree's column on a wide screen. On a phone the Files button
+// does that, and the stylesheet ignores this choice.
+function foldTree(ed, off) {
+  ed.el.shell.classList.toggle("tree-off", off);
+  store(TREE_KEY, off ? "off" : "on");
+  // The button that was pressed is gone now, so its counterpart gets the focus.
+  (off ? ed.el.treeShow : ed.el.treeHide).focus();
 }
 
 // --- The PDF next to the text -------------------------------------------------------

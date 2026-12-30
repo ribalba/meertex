@@ -892,6 +892,9 @@ sync client's, and other people's cursors show with their names (awareness).
   A click opens a heading's line, and the heading the cursor is under is
   marked. It follows everybody's edits. The box folds to its header, and the
   choice is kept per browser.
+- An arrow in the tree's header hides the files and the outline, so the text
+  gets their room. An arrow at the start of the toolbar brings them back. The
+  choice is kept per browser. A phone has the Files button instead.
 - A formatting bar over a LaTeX file's text, for editors and the owner
   (`app/static/js/editor-format.js`): a Heading menu (plain text, `\section`
   to `\paragraph`), bold, emphasis, monospace, inline math, bulleted and

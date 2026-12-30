@@ -131,6 +131,8 @@ What the tests cover:
   the cursor, headings typed or written by someone else, a folded heading,
   the box folded across a reload, and a `.tex` file outside the main
   document with its own outline.
+- The sidebar with the files and the outline: hidden and shown with its arrows,
+  kept across a reload, and not in the way of the Files button on a phone.
 - A viewer cannot type.
 - Back and Forward between files on one socket. Leaving the page closes the
   socket and stops every interval the editor started.

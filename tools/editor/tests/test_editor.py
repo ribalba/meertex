@@ -756,6 +756,51 @@ def tree_width(env, browser):
 
 
 @test
+def hide_sidebar(env, browser):
+    ctx = env.context(browser, "alice")
+    page = env.open_editor(env.page(ctx, "alice"), "main.tex")
+    tree = page.locator(".editor-tree")
+    divider = page.get_by_role("separator", name="Width of the file tree")
+    hide = page.get_by_role("button", name="Hide the sidebar")
+    show = page.get_by_role("button", name="Show the sidebar")
+    expect(show).to_be_hidden()
+    usual = tree.bounding_box()["width"]
+    left = page.locator(".editor-main").bounding_box()["x"]
+    hide.click()
+    expect(tree).to_be_hidden()
+    expect(divider).to_be_hidden()
+    expect(show).to_be_focused()
+    # The text starts where the sidebar did.
+    assert page.locator(".editor-main").bounding_box()["x"] <= left - usual + 2
+    env.shot(page, "sidebar-hidden-1280")
+    # The choice is kept.
+    page.reload()
+    expect(page.locator(".editor-status")).to_have_text("Connected")
+    expect(tree).to_be_hidden()
+    # On a phone the Files button still opens the tree.
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(show).to_be_hidden()
+    page.get_by_role("button", name="Files", exact=True).click()
+    expect(tree).to_be_visible()
+    expect(hide).to_be_hidden()
+    page.get_by_role("button", name="Back to the editor").click()
+    page.set_viewport_size(size)
+    # The other arrow brings it back, also with the keyboard.
+    show.focus()
+    page.keyboard.press("Enter")
+    expect(tree).to_be_visible()
+    expect(hide).to_be_focused()
+    assert abs(tree.bounding_box()["width"] - usual) <= 1
+    env.shot(page, "sidebar-shown-1280")
+    page.reload()
+    expect(page.locator(".editor-status")).to_have_text("Connected")
+    expect(tree).to_be_visible()
+    ctx.close()
+    return "hidden, kept after a reload, phone, shown again"
+
+
+@test
 def outline(env, browser):
     paper = env.create_paper("alice", f"Outline {env.run}")
     main = ("\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\nText.\n"
